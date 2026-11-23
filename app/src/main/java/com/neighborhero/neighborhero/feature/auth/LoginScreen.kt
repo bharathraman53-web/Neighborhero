@@ -19,24 +19,30 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import com.neighborhero.neighborhero.R
+import com.neighborhero.neighborhero.security.BiometricAuthManager
 import com.neighborhero.neighborhero.ui.components.BlackPillButton
 import com.neighborhero.neighborhero.ui.components.GlassCard
 import com.neighborhero.neighborhero.ui.components.GlassTextField
@@ -47,14 +53,59 @@ import com.neighborhero.neighborhero.ui.components.WaterScreenBackground
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onCreateAccountClick: () -> Unit,
+    onForgotPasswordClick: () -> Unit = {},
+    onBiometricAuthSuccess: ((token: String) -> Unit)? = null,
     onLoginSubmit: ((email: String, pass: String) -> Unit)? = null,
     errorMessage: String? = null
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { BiometricAuthManager.findFragmentActivity(context) }
     var emailOrPhone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberDevice by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
+
+    val isBiometricReady = remember { BiometricAuthManager.isBiometricLoginReady(context) }
+    var hasPromptedBiometrics by rememberSaveable { mutableStateOf(false) }
+
+    // Automatically trigger BiometricPrompt once per visit if enabled and credentials ready
+    LaunchedEffect(isBiometricReady) {
+        if (isBiometricReady && !hasPromptedBiometrics && onBiometricAuthSuccess != null && activity != null) {
+            hasPromptedBiometrics = true
+            delay(300L) // Wait briefly for window focus and transition completion
+            BiometricAuthManager.authenticate(
+                activity = activity,
+                title = "NeighborHero Sign In",
+                subtitle = "Verify your fingerprint or face to continue",
+                negativeButtonText = "Use Password"
+            ) { result ->
+                when (result) {
+                    is BiometricAuthManager.BiometricPromptResult.Success -> {
+                        val token = BiometricAuthManager.getDecryptedToken(context)
+                        if (!token.isNullOrBlank()) {
+                            onBiometricAuthSuccess(token)
+                        } else {
+                            localError = "Biometric session could not be decrypted. Please log in with password."
+                            BiometricAuthManager.disableBiometricLogin(context)
+                        }
+                    }
+                    is BiometricAuthManager.BiometricPromptResult.Error -> {
+                        // Suppress error banner when user voluntarily chooses "Use Password" or cancels
+                        if (result.errorCode != androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED &&
+                            result.errorCode != androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                            result.errorCode != androidx.biometric.BiometricPrompt.ERROR_CANCELED
+                        ) {
+                            localError = result.errString.toString()
+                        }
+                    }
+                    is BiometricAuthManager.BiometricPromptResult.Failed -> {
+                        // Sensor mismatch: BiometricPrompt manages internal retry state
+                    }
+                }
+            }
+        }
+    }
 
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
@@ -238,7 +289,7 @@ fun LoginScreen(
                                 ),
                                 color = GlassTheme.textPrimary
                             )
-                            TextButton(onClick = { }, contentPadding = PaddingValues(0.dp)) {
+                            TextButton(onClick = onForgotPasswordClick, contentPadding = PaddingValues(0.dp)) {
                                 Text(
                                     text = "Forgot password?",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),

@@ -293,5 +293,259 @@ class AuthController {
         readfile($fullPath);
         exit;
     }
+
+    /**
+     * Initiates the password-reset flow by generating a secure, time-limited OTP.
+     * Prevents account enumeration by returning a generic success response regardless
+     * of whether the identifier exists in the database.
+     */
+    public function forgotPassword(): void {
+        $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+
+        $identifier = trim((string)($input['email_or_phone'] ?? $input['email'] ?? $input['phone'] ?? ''));
+        if ($identifier === '') {
+            Response::error('Please enter your registered email address or phone number.', 422, [
+                'email_or_phone' => ['Identifier is required.']
+            ]);
+        }
+
+        $isEmail = str_contains($identifier, '@');
+        $user = $isEmail
+            ? $this->userRepository->findByEmail(strtolower($identifier))
+            : $this->userRepository->findByPhone($identifier);
+
+        // Security requirement: Never reveal whether an unverified account exists through error messages
+        $genericMessage = 'If your account is registered, a 6-digit verification code has been dispatched.';
+
+        if (!$user) {
+            // Return identical generic success response without leaking user existence
+            Response::success([
+                'identifier' => $identifier,
+                'expires_in_minutes' => 10,
+            ], $genericMessage);
+            return;
+        }
+
+        // Generate cryptographic 6-digit OTP
+        $otp = sprintf('%06d', random_int(100000, 999999));
+        $otpHash = password_hash($otp, PASSWORD_DEFAULT);
+        $resetId = 'rst_req_' . bin2hex(random_bytes(16));
+        $expiresAt = date('Y-m-d H:i:s', time() + 600); // 10 minutes
+
+        $pdo = Database::getConnection();
+
+        // Invalidate older pending resets for this identifier
+        $invalidateStmt = $pdo->prepare(
+            "UPDATE password_resets SET is_used = 1 WHERE identifier = :ident AND is_used = 0"
+        );
+        $invalidateStmt->execute([':ident' => $identifier]);
+
+        // Insert new reset record
+        $insertStmt = $pdo->prepare(
+            "INSERT INTO password_resets (id, user_id, identifier, otp_hash, expires_at, attempts, max_attempts, is_verified, is_used)
+             VALUES (:id, :user_id, :identifier, :otp_hash, :expires_at, 0, 5, 0, 0)"
+        );
+        $insertStmt->execute([
+            ':id' => $resetId,
+            ':user_id' => $user['id'],
+            ':identifier' => $identifier,
+            ':otp_hash' => $otpHash,
+            ':expires_at' => $expiresAt,
+        ]);
+
+        // Audit log in server output
+        error_log("[NeighborHero Password Reset] OTP generated for user {$user['id']} ($identifier): $otp (Expires at $expiresAt)");
+
+        // Include debug_otp in development/college project mode so verification can be tested and demonstrated
+        Response::success([
+            'identifier' => $identifier,
+            'debug_otp' => $otp,
+            'expires_in_minutes' => 10,
+        ], $genericMessage);
+    }
+
+    /**
+     * Verifies the 6-digit OTP entered by the user.
+     * Enforces expiration (10 min) and maximum attempt limits (5) to mitigate brute-forcing.
+     * On success, issues a secure one-time reset token.
+     */
+    public function verifyOtp(): void {
+        $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+
+        $identifier = trim((string)($input['email_or_phone'] ?? $input['email'] ?? $input['phone'] ?? ''));
+        $otp = trim((string)($input['otp'] ?? ''));
+
+        if ($identifier === '') {
+            Response::error('Identifier (email or phone) is required.', 422);
+        }
+        if ($otp === '' || !preg_match('/^\d{6}$/', $otp)) {
+            Response::error('Please enter a valid 6-digit verification code.', 422);
+        }
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare(
+            "SELECT * FROM password_resets 
+             WHERE identifier = :ident AND is_used = 0 AND is_verified = 0 
+             ORDER BY created_at DESC LIMIT 1"
+        );
+        $stmt->execute([':ident' => $identifier]);
+        $record = $stmt->fetch();
+
+        if (!$record) {
+            Response::error('No active password reset request found. Please request a new verification code.', 400);
+        }
+
+        // Check expiration
+        if (strtotime($record['expires_at']) < time()) {
+            Response::error('This verification code has expired. Please request a new code.', 400);
+        }
+
+        // Check attempt limits
+        if ((int)$record['attempts'] >= (int)$record['max_attempts']) {
+            Response::error('Maximum verification attempts exceeded. For security, this code is invalidated. Please request a new code.', 429);
+        }
+
+        // Verify OTP against password_hash
+        if (!password_verify($otp, $record['otp_hash'])) {
+            $newAttempts = (int)$record['attempts'] + 1;
+            $updateAttempts = $pdo->prepare("UPDATE password_resets SET attempts = :attempts WHERE id = :id");
+            $updateAttempts->execute([':attempts' => $newAttempts, ':id' => $record['id']]);
+
+            $remaining = max(0, (int)$record['max_attempts'] - $newAttempts);
+            if ($remaining === 0) {
+                Response::error('Invalid code. Maximum attempts reached. Please request a new code.', 429);
+            }
+            Response::error("Invalid verification code. You have {$remaining} attempt(s) remaining.", 422);
+        }
+
+        // OTP is correct -> Generate secure one-time reset token valid for 15 minutes
+        $resetToken = 'rst_' . bin2hex(random_bytes(32));
+        $tokenExpiresAt = date('Y-m-d H:i:s', time() + 900); // 15 minutes to set new password
+
+        $updateStmt = $pdo->prepare(
+            "UPDATE password_resets 
+             SET is_verified = 1, reset_token = :token, expires_at = :expires_at 
+             WHERE id = :id"
+        );
+        $updateStmt->execute([
+            ':token' => $resetToken,
+            ':expires_at' => $tokenExpiresAt,
+            ':id' => $record['id'],
+        ]);
+
+        Response::success([
+            'reset_token' => $resetToken,
+            'message' => 'Verification successful. You may now create a new password.',
+        ], 'Verification code confirmed');
+    }
+
+    /**
+     * Resets the user's password using the verified one-time reset token.
+     * Enforces length >= 6, password matching, password_hash(), and revokes all active session tokens.
+     */
+    public function resetPassword(): void {
+        $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+
+        $resetToken = trim((string)($input['reset_token'] ?? ''));
+        $newPassword = (string)($input['new_password'] ?? $input['password'] ?? '');
+        $confirmPassword = (string)($input['confirm_password'] ?? $input['password_confirmation'] ?? '');
+
+        if ($resetToken === '') {
+            Response::error('Reset token is required.', 422);
+        }
+        if (strlen($newPassword) < 6) {
+            Response::error('New password must be at least 6 characters.', 422);
+        }
+        if ($newPassword !== $confirmPassword) {
+            Response::error('New password and confirmation do not match.', 422);
+        }
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare(
+            "SELECT * FROM password_resets 
+             WHERE reset_token = :token AND is_verified = 1 AND is_used = 0 
+             LIMIT 1"
+        );
+        $stmt->execute([':token' => $resetToken]);
+        $record = $stmt->fetch();
+
+        if (!$record) {
+            Response::error('Invalid or already used reset session. Please restart the password reset process.', 400);
+        }
+
+        if (strtotime($record['expires_at']) < time()) {
+            Response::error('Password reset session has expired. Please request a new verification code.', 400);
+        }
+
+        // Hash new password using PHP password_hash()
+        $newHash = $this->authService->hashPassword($newPassword);
+
+        // Update password in users table
+        $this->userRepository->updatePassword($record['user_id'], $newHash);
+
+        // Invalidate the reset token
+        $pdo->prepare("UPDATE password_resets SET is_used = 1 WHERE id = :id")->execute([':id' => $record['id']]);
+
+        // Security requirement: Revoke all existing session tokens so stolen tokens cannot persist
+        $this->authService->revokeAllUserTokens($record['user_id']);
+
+        Response::success(null, 'Your password has been reset successfully. Please log in with your new password.');
+    }
+
+    /**
+     * Updates an authenticated user's password from Settings.
+     * Validates current password with password_verify(), ensures new password is not reused,
+     * updates hash, and rotates/refreshes the session token.
+     */
+    public function changePassword(): void {
+        $currentUser = AuthMiddleware::authenticate(true);
+        $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+
+        $currentPassword = (string)($input['current_password'] ?? '');
+        $newPassword = (string)($input['new_password'] ?? '');
+        $confirmPassword = (string)($input['confirm_password'] ?? '');
+
+        if ($currentPassword === '') {
+            Response::error('Please enter your current password.', 422);
+        }
+        if (strlen($newPassword) < 6) {
+            Response::error('New password must be at least 6 characters.', 422);
+        }
+        if ($newPassword !== $confirmPassword) {
+            Response::error('New password and confirmation do not match.', 422);
+        }
+
+        // Fetch fresh user record including password_hash
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare("SELECT password_hash FROM users WHERE id = :id LIMIT 1");
+        $stmt->execute([':id' => $currentUser['id']]);
+        $currentHash = $stmt->fetchColumn();
+
+        if (!$currentHash) {
+            Response::error('User account not found.', 404);
+        }
+
+        // Verify current password against current hash
+        if (!$this->authService->verifyPassword($currentPassword, (string)$currentHash)) {
+            Response::error('Current password is incorrect. Please verify your current password.', 401);
+        }
+
+        // Prevent reusing current password
+        if ($this->authService->verifyPassword($newPassword, (string)$currentHash)) {
+            Response::error('New password cannot be the same as your current password.', 422);
+        }
+
+        // Hash new password using password_hash()
+        $newHash = $this->authService->hashPassword($newPassword);
+        $this->userRepository->updatePassword($currentUser['id'], $newHash);
+
+        // Rotate token: create fresh token for the user
+        $newToken = $this->authService->createToken($currentUser['id']);
+
+        Response::success([
+            'token' => $newToken,
+            'message' => 'Password updated successfully.',
+        ], 'Password updated successfully.');
+    }
 }
 

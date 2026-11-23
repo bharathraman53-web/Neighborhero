@@ -68,6 +68,8 @@ class AppDatabaseHelper private constructor(context: Context) : SQLiteOpenHelper
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_LATITUDE, "REAL")
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_LONGITUDE, "REAL")
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_REQUESTER_ID, "TEXT")
+        ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_TARGET_HELPER_ID, "TEXT")
+        ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_TARGET_HELPER_NAME, "TEXT")
     }
 
     private fun ensureColumnExists(db: SQLiteDatabase, table: String, column: String, type: String) {

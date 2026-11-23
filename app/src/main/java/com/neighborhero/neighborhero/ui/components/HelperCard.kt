@@ -31,7 +31,8 @@ import com.neighborhero.neighborhero.ui.theme.*
 fun HelperCard(
     helper: HelperProfile,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRequestClick: (() -> Unit)? = null
 ) {
     val isDark = LocalIsDarkTheme.current
     val compatBg = if (isDark) Color(0xFF042F2E) else Color(0xFFCCFBF1)
@@ -305,7 +306,13 @@ fun HelperCard(
                     shadowElevation = 3.dp,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 36.dp)
-                        .clickable { onClick() }
+                        .clickable {
+                            if (onRequestClick != null) {
+                                onRequestClick()
+                            } else {
+                                onClick()
+                            }
+                        }
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

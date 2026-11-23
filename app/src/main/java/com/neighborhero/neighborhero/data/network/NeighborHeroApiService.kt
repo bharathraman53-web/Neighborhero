@@ -21,6 +21,18 @@ interface NeighborHeroApiService {
     @POST("auth/logout")
     suspend fun logout(): Response<ApiResponse<Unit>>
 
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Response<ApiResponse<ForgotPasswordResponseData>>
+
+    @POST("auth/verify-otp")
+    suspend fun verifyOtp(@Body request: VerifyOtpRequest): Response<ApiResponse<VerifyOtpResponseData>>
+
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequest): Response<ApiResponse<Unit>>
+
+    @POST("auth/change-password")
+    suspend fun changePassword(@Body request: ChangePasswordRequest): Response<ApiResponse<ChangePasswordResponseData>>
+
     @GET("auth/me")
     suspend fun getCurrentUser(): Response<ApiResponse<UserDto>>
 
@@ -45,6 +57,12 @@ interface NeighborHeroApiService {
 
     @POST("requests")
     suspend fun createRequest(@Body request: CreateHelpRequestDto): Response<ApiResponse<HelpRequestDto>>
+
+    @POST("requests/{id}/target")
+    suspend fun setTargetHelper(
+        @Path("id") id: String,
+        @Body body: TargetHelpRequestDto
+    ): Response<ApiResponse<HelpRequestDto>>
 
     @POST("requests/{id}/cancel")
     suspend fun cancelRequest(@Path("id") id: String): Response<ApiResponse<HelpRequestDto>>
@@ -89,6 +107,9 @@ interface NeighborHeroApiService {
         @Path("id") id: String,
         @Body body: AssignHelperDto = AssignHelperDto()
     ): Response<ApiResponse<HelpRequestDto>>
+
+    @POST("tasks/{id}/decline")
+    suspend fun declineTask(@Path("id") id: String): Response<ApiResponse<HelpRequestDto>>
 
     @POST("tasks/{id}/confirm-start")
     suspend fun confirmTaskStart(@Path("id") id: String): Response<ApiResponse<HelpRequestDto>>

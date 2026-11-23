@@ -4,10 +4,7 @@ import com.neighborhero.neighborhero.data.model.User
 import com.neighborhero.neighborhero.data.network.NeighborHeroApiService
 import com.neighborhero.neighborhero.data.network.NetworkClient
 import com.neighborhero.neighborhero.data.network.SessionManager
-import com.neighborhero.neighborhero.data.network.dto.LoginRequest
-import com.neighborhero.neighborhero.data.network.dto.RegisterRequest
-import com.neighborhero.neighborhero.data.network.dto.UpdateProfileRequest
-import com.neighborhero.neighborhero.data.network.dto.UserDto
+import com.neighborhero.neighborhero.data.network.dto.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -158,6 +155,9 @@ class UserRepository(
     }
 
     suspend fun fetchProfile(): Result<User> {
+        if (seedForTests) {
+            return Result.success(_currentUser.value)
+        }
         return try {
             val response = apiService.getCurrentUser()
             if (response.isSuccessful && response.body()?.success == true) {
@@ -238,6 +238,92 @@ class UserRepository(
             clearLocalUserSession()
         }
         return serverRevoked
+    }
+
+    suspend fun forgotPassword(emailOrPhone: String): Result<ForgotPasswordResponseData> {
+        if (seedForTests) {
+            return Result.success(ForgotPasswordResponseData(identifier = emailOrPhone, debugOtp = "123456"))
+        }
+        return try {
+            val response = apiService.forgotPassword(ForgotPasswordRequest(emailOrPhone))
+            if (response.isSuccessful && response.body()?.success == true) {
+                Result.success(response.body()!!.data ?: ForgotPasswordResponseData(identifier = emailOrPhone))
+            } else {
+                val msg = response.body()?.message ?: "Unable to send verification code. Please check your credentials."
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun verifyResetOtp(emailOrPhone: String, otp: String): Result<VerifyOtpResponseData> {
+        if (seedForTests) {
+            return if (otp == "123456") {
+                Result.success(VerifyOtpResponseData(resetToken = "test_rst_token", message = "Verified"))
+            } else {
+                Result.failure(Exception("Invalid verification code."))
+            }
+        }
+        return try {
+            val response = apiService.verifyOtp(VerifyOtpRequest(emailOrPhone, otp))
+            if (response.isSuccessful && response.body()?.success == true) {
+                Result.success(response.body()!!.data ?: VerifyOtpResponseData(resetToken = "", message = "Success"))
+            } else {
+                val msg = response.body()?.message ?: "Verification failed. Please try again."
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resetPassword(resetToken: String, newPass: String, confirmPass: String): Result<String> {
+        if (seedForTests) {
+            return if (newPass == confirmPass && newPass.length >= 6) {
+                Result.success("Password reset successfully")
+            } else {
+                Result.failure(Exception("Password validation failed"))
+            }
+        }
+        return try {
+            val response = apiService.resetPassword(ResetPasswordRequest(resetToken, newPass, confirmPass))
+            if (response.isSuccessful && response.body()?.success == true) {
+                Result.success(response.body()?.message ?: "Your password has been reset successfully.")
+            } else {
+                val msg = response.body()?.message ?: "Failed to reset password. Please try again."
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun changePassword(currentPass: String, newPass: String, confirmPass: String): Result<String> {
+        if (seedForTests) {
+            return if (currentPass.isNotBlank() && newPass == confirmPass && newPass.length >= 6 && newPass != currentPass) {
+                Result.success("Password updated successfully.")
+            } else if (newPass == currentPass) {
+                Result.failure(Exception("New password cannot be the same as your current password."))
+            } else {
+                Result.failure(Exception("Current password is incorrect."))
+            }
+        }
+        return try {
+            val response = apiService.changePassword(ChangePasswordRequest(currentPass, newPass, confirmPass))
+            if (response.isSuccessful && response.body()?.success == true) {
+                val rotatedToken = response.body()?.data?.token
+                if (!rotatedToken.isNullOrBlank()) {
+                    sessionManager.saveToken(rotatedToken)
+                }
+                Result.success(response.body()?.message ?: "Password updated successfully.")
+            } else {
+                val msg = response.body()?.message ?: "Failed to update password. Please check your credentials."
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     fun clearLocalUserSession() {

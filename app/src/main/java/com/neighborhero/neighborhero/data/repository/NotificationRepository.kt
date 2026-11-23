@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class NotificationRepository(
     private val apiService: NeighborHeroApiService = NetworkClient.getService(),
     private val cacheDao: NotificationDao? = null,
-    seedForTests: Boolean = false
+    private val seedForTests: Boolean = false
 ) {
     private val testSeedNotifications = listOf(
         NotificationItem(
@@ -50,6 +50,9 @@ class NotificationRepository(
     }
 
     suspend fun fetchNotifications(): Result<List<NotificationItem>> {
+        if (seedForTests) {
+            return Result.success(_notifications.value)
+        }
         return try {
             val response = apiService.getNotifications()
             if (response.isSuccessful && response.body()?.success == true) {

@@ -127,5 +127,15 @@ class AuthService {
             ':hash' => $tokenHash,
         ]);
     }
+
+    public function revokeAllUserTokens(string $userId): bool {
+        $stmt = $this->pdo->prepare(
+            "UPDATE auth_tokens SET revoked_at = :now WHERE user_id = :uid AND revoked_at IS NULL"
+        );
+        return $stmt->execute([
+            ':now' => gmdate('Y-m-d H:i:s'),
+            ':uid' => $userId,
+        ]);
+    }
 }
 

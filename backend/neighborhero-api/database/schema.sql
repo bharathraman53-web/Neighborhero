@@ -119,8 +119,9 @@ CREATE TABLE IF NOT EXISTS help_requests (
     distance VARCHAR(64) NOT NULL DEFAULT 'Nearby',
     requested_time VARCHAR(128) NOT NULL,
     is_urgent TINYINT(1) NOT NULL DEFAULT 0,
-    status ENUM('OPEN', 'IN_PROGRESS', 'PENDING_VERIFICATION', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'OPEN',
+    status ENUM('OPEN', 'IN_PROGRESS', 'PENDING_VERIFICATION', 'COMPLETED', 'CANCELLED', 'DECLINED') NOT NULL DEFAULT 'OPEN',
     assigned_helper_id VARCHAR(64) NULL,
+    target_helper_id VARCHAR(64) NULL,
     latitude DECIMAL(10, 7) NULL,
     longitude DECIMAL(10, 7) NULL,
     preferred_time_slot VARCHAR(64) NULL,
@@ -131,8 +132,10 @@ CREATE TABLE IF NOT EXISTS help_requests (
     INDEX idx_requests_category (category),
     INDEX idx_requests_requester (requester_id),
     INDEX idx_requests_helper (assigned_helper_id),
+    INDEX idx_requests_target_helper (target_helper_id),
     CONSTRAINT fk_requests_requester FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_requests_helper FOREIGN KEY (assigned_helper_id) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_requests_helper FOREIGN KEY (assigned_helper_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_requests_target_helper FOREIGN KEY (target_helper_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------------------------
@@ -299,5 +302,28 @@ CREATE TABLE IF NOT EXISTS task_live_locations (
     CONSTRAINT fk_tll_request FOREIGN KEY (request_id) REFERENCES help_requests(id) ON DELETE CASCADE,
     CONSTRAINT fk_tll_helper FOREIGN KEY (helper_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 15. PASSWORD RESETS TABLE
+-- Secure verification OTPs and reset tokens with expiration and rate-limiting.
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS password_resets (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    identifier VARCHAR(191) NOT NULL,
+    otp_hash VARCHAR(255) NOT NULL,
+    reset_token VARCHAR(255) NULL,
+    attempts INT DEFAULT 0,
+    max_attempts INT DEFAULT 5,
+    expires_at DATETIME NOT NULL,
+    is_verified TINYINT(1) DEFAULT 0,
+    is_used TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_pwd_resets_user (user_id),
+    INDEX idx_pwd_resets_identifier (identifier),
+    INDEX idx_pwd_resets_token (reset_token),
+    CONSTRAINT fk_pwd_resets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 

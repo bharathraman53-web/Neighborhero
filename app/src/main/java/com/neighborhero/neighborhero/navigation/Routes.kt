@@ -7,6 +7,7 @@ object Routes {
     const val WELCOME = "welcome"
     const val COMMUNITY_ONBOARDING = "community_onboarding"
     const val LOGIN = "login"
+    const val FORGOT_PASSWORD = "forgot_password"
     const val CREATE_ACCOUNT = "create_account"
     const val CREATE_PROFILE = "create_profile"
     const val HOME = "home"
@@ -39,6 +40,7 @@ object Routes {
     const val EDIT_PROFILE = "edit_profile"
     const val HELPER_LEADERBOARD = "helper_leaderboard"
     const val SETTINGS_AND_PRIVACY = "settings_and_privacy"
+    const val CHANGE_PASSWORD = "change_password"
 
     fun helpRequestDetails(requestId: String) = "help_request_details/$requestId"
     fun helperProfile(helperId: String) = "helper_profile/$helperId"

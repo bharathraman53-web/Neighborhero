@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import com.neighborhero.neighborhero.feature.auth.CommunityOnboardingScreen
 import com.neighborhero.neighborhero.feature.auth.CreateAccountScreen
 import com.neighborhero.neighborhero.feature.auth.CreateProfileScreen
+import com.neighborhero.neighborhero.feature.auth.ForgotPasswordScreen
 import com.neighborhero.neighborhero.feature.auth.LoginScreen
 import com.neighborhero.neighborhero.feature.chat.ChatScreen
 import com.neighborhero.neighborhero.feature.helpers.HelperLeaderboardScreen
@@ -36,6 +37,7 @@ import com.neighborhero.neighborhero.feature.requests.CreateRequestScreen
 import com.neighborhero.neighborhero.feature.requests.HelpRequestDetailsScreen
 import com.neighborhero.neighborhero.feature.requests.MyRequestsScreen
 import com.neighborhero.neighborhero.feature.requests.NearbyRequestsScreen
+import com.neighborhero.neighborhero.feature.settings.ChangePasswordScreen
 import com.neighborhero.neighborhero.feature.settings.SettingsAndPrivacyScreen
 import com.neighborhero.neighborhero.feature.task.ActiveTaskScreen
 import com.neighborhero.neighborhero.feature.task.ConfirmTaskStartScreen
@@ -97,6 +99,11 @@ fun AppNavigation(
                         popUpTo(Routes.SPLASH) { inclusive = true }
                     }
                 },
+                onNavigateToLogin = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(Routes.SPLASH) { inclusive = true }
+                    }
+                },
                 onNavigateToWelcome = {
                     navController.navigate(Routes.WELCOME) {
                         popUpTo(Routes.SPLASH) { inclusive = true }
@@ -152,10 +159,46 @@ fun AppNavigation(
                 onLoginSubmit = { email, pass ->
                     authViewModel.login(email, pass)
                 },
+                onForgotPasswordClick = {
+                    authViewModel.clearError()
+                    navController.navigate(Routes.FORGOT_PASSWORD)
+                },
+                onBiometricAuthSuccess = { token ->
+                    val ctx = navController.context
+                    authViewModel.loginWithBiometricToken(token) { success, errorMsg ->
+                        if (success) {
+                            homeViewModel.refreshDashboard()
+                            val role = authViewModel.getUserRole()
+                            val target = if (role.equals("helper", ignoreCase = true)) Routes.NEARBY_REQUESTS else Routes.HOME
+                            navController.navigate(target) {
+                                popUpTo(Routes.WELCOME) { inclusive = true }
+                            }
+                        } else {
+                            // Backend rejected token (expired or revoked); invalidate biometric prefs
+                            com.neighborhero.neighborhero.security.BiometricAuthManager.disableBiometricLogin(ctx)
+                        }
+                    }
+                },
                 errorMessage = authError,
                 onCreateAccountClick = {
                     authViewModel.clearError()
                     navController.navigate(Routes.CREATE_ACCOUNT)
+                }
+            )
+        }
+
+        // 3b. Forgot Password
+        composable(Routes.FORGOT_PASSWORD) {
+            ForgotPasswordScreen(
+                onBackToLogin = { navController.popBackStack() },
+                onRequestOtp = { identifier, callback ->
+                    authViewModel.requestPasswordReset(identifier, callback)
+                },
+                onVerifyOtp = { identifier, otp, callback ->
+                    authViewModel.verifyResetOtp(identifier, otp, callback)
+                },
+                onResetPassword = { token, newPass, confirmPass, callback ->
+                    authViewModel.resetPassword(token, newPass, confirmPass, callback)
                 }
             )
         }
@@ -452,12 +495,21 @@ fun AppNavigation(
                         description = desc,
                         time = time,
                         location = loc,
-                        assignedHelperId = targetHelperId,
-                        assignedHelperName = targetHelperName,
+                        assignedHelperId = null,
+                        assignedHelperName = null,
+                        targetHelperId = targetHelperId,
+                        targetHelperName = targetHelperName,
                         latitude = lat,
                         longitude = lng,
                         onDone = { success, createdRequest, _ ->
                             if (success && createdRequest != null) {
+                                if (!targetHelperName.isNullOrBlank()) {
+                                    android.widget.Toast.makeText(
+                                        navController.context,
+                                        "Request sent to $targetHelperName.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                                 navController.navigate(Routes.helpRequestDetails(createdRequest.id)) {
                                     popUpTo(Routes.HOME)
                                 }
@@ -530,6 +582,30 @@ fun AppNavigation(
                 requestCategory = targetReq?.category,
                 onBackClick = if (!reqId.isNullOrBlank()) { { navController.popBackStack() } } else null,
                 onHelperClick = { helper -> navController.navigate(Routes.helperProfile(helper.id)) },
+                onRequestHelperClick = { helper ->
+                    if (!reqId.isNullOrBlank()) {
+                        requestViewModel.targetExistingRequest(reqId, helper.id, helper.name) { success, _, err ->
+                            if (success) {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    "Request sent to ${helper.name}.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                navController.popBackStack()
+                            } else {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    err ?: "Failed to send request",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    } else {
+                        navController.navigate(
+                            Routes.createRequest(targetHelperId = helper.id, targetHelperName = helper.name)
+                        )
+                    }
+                },
                 onNavigate = { route -> navigateTopLevel(navController, route) }
             )
         }
@@ -541,6 +617,11 @@ fun AppNavigation(
             RecommendedHelpersScreen(
                 helpers = if (recommendedHelpers.isNotEmpty()) recommendedHelpers else helpers,
                 onHelperClick = { helper -> navController.navigate(Routes.helperProfile(helper.id)) },
+                onRequestHelperClick = { helper ->
+                    navController.navigate(
+                        Routes.createRequest(targetHelperId = helper.id, targetHelperName = helper.name)
+                    )
+                },
                 onNavigate = { route -> navigateTopLevel(navController, route) }
             )
         }
@@ -1128,7 +1209,7 @@ fun AppNavigation(
                 onLeaderboardClick = { navController.navigate(Routes.HELPER_LEADERBOARD) },
                 onSettingsClick = { navController.navigate(Routes.SETTINGS_AND_PRIVACY) },
                 onLogoutClick = {
-                    authViewModel.logout {
+                    authViewModel.logout(navController.context) {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }
                         }
@@ -1206,12 +1287,23 @@ fun AppNavigation(
         composable(Routes.SETTINGS_AND_PRIVACY) {
             SettingsAndPrivacyScreen(
                 onBackClick = { navController.popBackStack() },
+                onChangePasswordClick = { navController.navigate(Routes.CHANGE_PASSWORD) },
                 onLogoutClick = {
-                    authViewModel.logout {
+                    authViewModel.logout(navController.context) {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
+                }
+            )
+        }
+
+        // 26. Change Password
+        composable(Routes.CHANGE_PASSWORD) {
+            ChangePasswordScreen(
+                onBackClick = { navController.popBackStack() },
+                onChangePasswordSubmit = { currentPass, newPass, confirmPass, callback ->
+                    authViewModel.changePassword(currentPass, newPass, confirmPass, callback)
                 }
             )
         }

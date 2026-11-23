@@ -35,8 +35,10 @@ import kotlinx.coroutines.delay
 fun SplashScreen(
     onNavigateToDashboard: (isHelper: Boolean) -> Unit,
     onNavigateToWelcome: () -> Unit,
+    onNavigateToLogin: (() -> Unit)? = null,
     sessionManager: SessionManager = SessionManager.getInstance()
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var startAnimation by remember { mutableStateOf(false) }
 
     val logoScale by animateFloatAsState(
@@ -55,7 +57,11 @@ fun SplashScreen(
         startAnimation = true
         delay(1200L)
 
-        if (sessionManager.isLoggedIn()) {
+        val isBiometricReady = com.neighborhero.neighborhero.security.BiometricAuthManager.isBiometricLoginReady(context)
+
+        if (isBiometricReady && onNavigateToLogin != null) {
+            onNavigateToLogin()
+        } else if (sessionManager.isLoggedIn()) {
             val role = sessionManager.getRole() ?: "requester"
             val isHelper = role.equals("helper", ignoreCase = true)
             onNavigateToDashboard(isHelper)

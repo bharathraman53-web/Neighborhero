@@ -37,18 +37,32 @@ import com.neighborhero.neighborhero.ui.components.GlassCard
 import com.neighborhero.neighborhero.ui.components.GlassTheme
 import com.neighborhero.neighborhero.ui.components.GlassTopBar
 import com.neighborhero.neighborhero.ui.components.WaterScreenBackground
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
+import com.neighborhero.neighborhero.data.network.SessionManager
+import com.neighborhero.neighborhero.security.BiometricAuthManager
 import com.neighborhero.neighborhero.ui.theme.*
 
 @Composable
 fun SettingsAndPrivacyScreen(
     onBackClick: () -> Unit,
+    onChangePasswordClick: (() -> Unit)? = null,
     onLogoutClick: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showPushDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    var biometricFeedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    val biometricStatus = remember { BiometricAuthManager.checkBiometricAvailability(context) }
+    var isBiometricEnabled by remember {
+        mutableStateOf(BiometricAuthManager.isBiometricSettingEnabled(context))
+    }
 
     val currentThemeMode by ThemeManager.themeMode.collectAsState()
     val isDark = LocalIsDarkTheme.current
@@ -150,6 +164,131 @@ fun SettingsAndPrivacyScreen(
                             subtitle = "Token authentication active",
                             onClick = { showSecurityDialog = true }
                         )
+                        if (onChangePasswordClick != null) {
+                            HorizontalDivider(
+                                color = GlassTheme.divider,
+                                thickness = 0.8.dp
+                            )
+                            SettingsRow(
+                                icon = Icons.Default.Key,
+                                title = "Change Password",
+                                subtitle = "Update your account password",
+                                onClick = onChangePasswordClick
+                            )
+                        }
+                        HorizontalDivider(
+                            color = GlassTheme.divider,
+                            thickness = 0.8.dp
+                        )
+
+                        // Biometric Authentication Toggle Row
+                        val isHwSupported = biometricStatus == BiometricAuthManager.BiometricStatus.AVAILABLE ||
+                                biometricStatus == BiometricAuthManager.BiometricStatus.NOT_ENROLLED
+                        val biometricSubtitle = when (biometricStatus) {
+                            BiometricAuthManager.BiometricStatus.AVAILABLE ->
+                                if (isBiometricEnabled) "Enabled • Fingerprint & Face unlock" else "Disabled • Tap switch to activate"
+                            BiometricAuthManager.BiometricStatus.NOT_ENROLLED ->
+                                "No biometrics enrolled in device settings"
+                            BiometricAuthManager.BiometricStatus.NO_HARDWARE ->
+                                "Biometric hardware not available on device"
+                            BiometricAuthManager.BiometricStatus.HW_UNAVAILABLE ->
+                                "Biometric sensors currently busy or unavailable"
+                            else -> "Biometric authentication not supported"
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val iconBg = if (isDark) Color(0xFF142B42) else Color(0xFFF1F5F9)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(iconBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = null,
+                                    tint = if (isBiometricEnabled) GlassTheme.accent else GlassTheme.textMuted,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Biometric Login",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = GlassTheme.textPrimary
+                                )
+                                Text(
+                                    text = biometricSubtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = GlassTheme.textMuted
+                                )
+                            }
+
+                            Switch(
+                                checked = isBiometricEnabled,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        if (biometricStatus == BiometricAuthManager.BiometricStatus.AVAILABLE) {
+                                            val activity = context as? FragmentActivity
+                                            if (activity != null) {
+                                                BiometricAuthManager.authenticate(
+                                                    activity = activity,
+                                                    title = "Enable Biometric Login",
+                                                    subtitle = "Confirm your identity to enable biometric login",
+                                                    negativeButtonText = "Cancel"
+                                                ) { result ->
+                                                    if (result is BiometricAuthManager.BiometricPromptResult.Success) {
+                                                        val activeToken = SessionManager.getInstance(context).getToken()
+                                                        if (!activeToken.isNullOrBlank()) {
+                                                            BiometricAuthManager.enableBiometricLogin(context, activeToken)
+                                                            isBiometricEnabled = true
+                                                            biometricFeedbackMessage = "Biometric login successfully enabled!"
+                                                        } else {
+                                                            biometricFeedbackMessage = "Active session required to enable biometric login."
+                                                        }
+                                                    } else if (result is BiometricAuthManager.BiometricPromptResult.Error) {
+                                                        if (result.errorCode != androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED &&
+                                                            result.errorCode != androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                                                            result.errorCode != androidx.biometric.BiometricPrompt.ERROR_CANCELED
+                                                        ) {
+                                                            biometricFeedbackMessage = result.errString.toString()
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                biometricFeedbackMessage = "Activity context unavailable for biometrics."
+                                            }
+                                        } else if (biometricStatus == BiometricAuthManager.BiometricStatus.NOT_ENROLLED) {
+                                            biometricFeedbackMessage = "Please enroll a fingerprint or face in Android Settings first."
+                                        }
+                                    } else {
+                                        BiometricAuthManager.disableBiometricLogin(context)
+                                        isBiometricEnabled = false
+                                        biometricFeedbackMessage = "Biometric login disabled."
+                                    }
+                                },
+                                enabled = isHwSupported && biometricStatus == BiometricAuthManager.BiometricStatus.AVAILABLE,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = GlassTheme.accent,
+                                    uncheckedThumbColor = GlassTheme.textMuted,
+                                    uncheckedTrackColor = GlassTheme.cardBorder
+                                )
+                            )
+                        }
+
                         HorizontalDivider(
                             color = GlassTheme.divider,
                             thickness = 0.8.dp
@@ -399,6 +538,32 @@ fun SettingsAndPrivacyScreen(
                     dismissButton = {
                         TextButton(onClick = { showLogoutDialog = false }) {
                             Text("Cancel", color = GlassTheme.textMuted)
+                        }
+                    }
+                )
+            }
+
+            if (biometricFeedbackMessage != null) {
+                AlertDialog(
+                    onDismissRequest = { biometricFeedbackMessage = null },
+                    containerColor = dialogBg,
+                    title = {
+                        Text(
+                            "Biometric Authentication",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = GlassTheme.textPrimary
+                        )
+                    },
+                    text = {
+                        Text(
+                            biometricFeedbackMessage ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GlassTheme.textSecondary
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { biometricFeedbackMessage = null }) {
+                            Text("OK", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
                         }
                     }
                 )

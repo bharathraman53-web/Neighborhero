@@ -72,6 +72,8 @@ class HelpRequestViewModel(
         location: String,
         assignedHelperId: String? = null,
         assignedHelperName: String? = null,
+        targetHelperId: String? = null,
+        targetHelperName: String? = null,
         latitude: Double? = null,
         longitude: Double? = null,
         onDone: (Boolean, HelpRequest?, String?) -> Unit = { _, _, _ -> }
@@ -98,6 +100,8 @@ class HelpRequestViewModel(
             status = initialStatus,
             assignedHelperId = assignedHelperId,
             assignedHelperName = assignedHelperName,
+            targetHelperId = targetHelperId,
+            targetHelperName = targetHelperName,
             requesterId = currentUser.id.ifBlank { null },
             requesterAvatarUrl = currentUser.avatarUrl.ifBlank { null },
             latitude = latitude,
@@ -120,6 +124,7 @@ class HelpRequestViewModel(
                     location = location,
                     tempId = newId,
                     assignedHelperId = assignedHelperId,
+                    targetHelperId = targetHelperId,
                     latitude = latitude,
                     longitude = longitude
                 )
@@ -143,6 +148,50 @@ class HelpRequestViewModel(
         }
 
         return newId
+    }
+
+    fun targetExistingRequest(
+        requestId: String,
+        targetHelperId: String,
+        targetHelperName: String,
+        onDone: (Boolean, HelpRequest?, String?) -> Unit = { _, _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = repository.setTargetHelper(requestId, targetHelperId)
+                if (result.isSuccess) {
+                    val updated = result.getOrNull()
+                    repository.fetchRequests()
+                    onDone(true, updated, null)
+                } else {
+                    val err = result.exceptionOrNull()?.message ?: "Failed to send direct request to helper"
+                    onDone(false, null, err)
+                }
+            } catch (e: Exception) {
+                onDone(false, null, e.message ?: "Failed to send direct request to helper")
+            }
+        }
+    }
+
+    fun declineRequest(
+        requestId: String,
+        onDone: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = repository.declineRemoteTask(requestId)
+                if (result.isSuccess) {
+                    repository.updateRequestStatus(requestId, RequestStatus.DECLINED)
+                    repository.fetchRequests()
+                    onDone(true, null)
+                } else {
+                    val err = result.exceptionOrNull()?.message ?: "Failed to decline task"
+                    onDone(false, err)
+                }
+            } catch (e: Exception) {
+                onDone(false, e.message ?: "Failed to decline task")
+            }
+        }
     }
 
     fun acceptRequest(

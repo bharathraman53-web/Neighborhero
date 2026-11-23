@@ -15,10 +15,13 @@ data class HelpRequest(
     val status: RequestStatus = RequestStatus.OPEN,
     val assignedHelperId: String? = null,
     val assignedHelperName: String? = null,
+    val targetHelperId: String? = null,
+    val targetHelperName: String? = null,
     val requesterId: String? = null,
     val requesterPhone: String? = null,
     val requesterAvatarUrl: String? = null,
     val assignedHelperAvatarUrl: String? = null,
+    val targetHelperAvatarUrl: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
     val photoUrl: String? = null
@@ -29,5 +32,6 @@ enum class RequestStatus {
     IN_PROGRESS,
     PENDING_VERIFICATION,
     COMPLETED,
-    CANCELLED
+    CANCELLED,
+    DECLINED
 }

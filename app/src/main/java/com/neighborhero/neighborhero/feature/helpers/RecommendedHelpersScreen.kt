@@ -37,6 +37,7 @@ fun RecommendedHelpersScreen(
     requestTitle: String? = null,
     requestCategory: String? = null,
     onHelperClick: (HelperProfile) -> Unit,
+    onRequestHelperClick: ((HelperProfile) -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
     onNavigate: (String) -> Unit
 ) {
@@ -168,7 +169,17 @@ fun RecommendedHelpersScreen(
                         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
                     ) {
                         items(helpers) { helper ->
-                            HelperCard(helper = helper, onClick = { onHelperClick(helper) })
+                            HelperCard(
+                                helper = helper,
+                                onClick = { onHelperClick(helper) },
+                                onRequestClick = {
+                                    if (onRequestHelperClick != null) {
+                                        onRequestHelperClick(helper)
+                                    } else {
+                                        onHelperClick(helper)
+                                    }
+                                }
+                            )
                         }
                     }
                 }

@@ -3,8 +3,17 @@ package com.neighborhero.neighborhero.data.network
 import android.content.Context
 import android.content.SharedPreferences
 
-class SessionManager(context: Context? = null) {
-    private val prefs: SharedPreferences? = context?.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+class SessionManager(private var appContext: Context? = null) {
+    private var prefs: SharedPreferences? = appContext?.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+    fun attachContext(context: Context) {
+        if (prefs == null) {
+            appContext = context.applicationContext
+            prefs = appContext?.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        }
+    }
+
+    fun getAppContext(): Context? = appContext
 
     companion object {
         private const val PREF_NAME = "neighborhero_session"
@@ -18,8 +27,25 @@ class SessionManager(context: Context? = null) {
         @Volatile
         private var instance: SessionManager? = null
 
+        fun init(context: Context): SessionManager {
+            return synchronized(this) {
+                if (instance == null) {
+                    SessionManager(context.applicationContext).also { instance = it }
+                } else {
+                    instance!!.also { it.attachContext(context) }
+                }
+            }
+        }
+
         fun getInstance(context: Context? = null): SessionManager {
-            return instance ?: synchronized(this) {
+            val cur = instance
+            if (cur != null) {
+                if (context != null && cur.prefs == null) {
+                    cur.attachContext(context)
+                }
+                return cur
+            }
+            return synchronized(this) {
                 instance ?: SessionManager(context?.applicationContext).also { instance = it }
             }
         }
@@ -79,9 +105,10 @@ class SessionManager(context: Context? = null) {
     }
 
     fun getCoordinates(): Pair<Double, Double>? {
-        if (prefs != null && prefs.contains(KEY_LATITUDE) && prefs.contains(KEY_LONGITUDE)) {
-            val lat = prefs.getFloat(KEY_LATITUDE, 0f).toDouble()
-            val lng = prefs.getFloat(KEY_LONGITUDE, 0f).toDouble()
+        val p = prefs
+        if (p != null && p.contains(KEY_LATITUDE) && p.contains(KEY_LONGITUDE)) {
+            val lat = p.getFloat(KEY_LATITUDE, 0f).toDouble()
+            val lng = p.getFloat(KEY_LONGITUDE, 0f).toDouble()
             return Pair(lat, lng)
         }
         if (inMemoryLat != null && inMemoryLng != null) {
@@ -93,6 +120,11 @@ class SessionManager(context: Context? = null) {
     fun isLoggedIn(): Boolean {
         val t = getToken()
         return !t.isNullOrBlank()
+    }
+
+    fun isSessionLockedByBiometrics(): Boolean {
+        val ctx = appContext ?: return false
+        return com.neighborhero.neighborhero.security.BiometricAuthManager.isBiometricLoginReady(ctx)
     }
 
     fun clearSession() {

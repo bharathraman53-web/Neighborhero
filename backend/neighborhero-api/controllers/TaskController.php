@@ -33,6 +33,16 @@ class TaskController {
         }
     }
 
+    public function decline(string $requestId): void {
+        $user = AuthMiddleware::authenticate(true);
+        try {
+            $updated = $this->taskRepository->declineHelper($requestId, $user['id']);
+            Response::success($updated, 'Request declined successfully');
+        } catch (Throwable $e) {
+            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+        }
+    }
+
     public function confirmStart(string $requestId): void {
         $user = AuthMiddleware::authenticate(true);
         try {

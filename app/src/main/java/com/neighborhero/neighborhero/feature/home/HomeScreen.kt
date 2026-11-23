@@ -810,7 +810,13 @@ fun HomeScreen(
                     }
                 } else {
                     items(helpers.take(2)) { helper ->
-                        HelperCard(helper = helper, onClick = { onHelperClick(helper) })
+                        HelperCard(
+                            helper = helper,
+                            onClick = { onHelperClick(helper) },
+                            onRequestClick = {
+                                onNavigate(Routes.createRequest(targetHelperId = helper.id, targetHelperName = helper.name))
+                            }
+                        )
                     }
                 }
 

@@ -1,0 +1,782 @@
+[
+  {
+    "text": "Help packing fragile kitchen dishes and glassware into boxes",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.444087,
+      "Groceries": -0.34068,
+      "Other": 1.331702,
+      "Pet Help": -0.365189,
+      "Repairs": 0.046295,
+      "Transport": -0.228041
+    }
+  },
+  {
+    "text": "Borrowing a microbiology laboratory manual for sophomore year",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 0.452864,
+      "Groceries": -0.072176,
+      "Other": -0.017716,
+      "Pet Help": -0.12422,
+      "Repairs": -0.060848,
+      "Transport": -0.177904
+    }
+  },
+  {
+    "text": "Computer science programming textbook required",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 1.383795,
+      "Groceries": -0.263294,
+      "Other": -0.208077,
+      "Pet Help": -0.310723,
+      "Repairs": -0.242706,
+      "Transport": -0.358996
+    }
+  },
+  {
+    "text": "Art history hardcover textbook needed",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 1.968968,
+      "Groceries": -0.324984,
+      "Other": -0.417558,
+      "Pet Help": -0.22402,
+      "Repairs": -0.533409,
+      "Transport": -0.468996
+    }
+  },
+  {
+    "text": "Running short on supplies, need someone to fetch groceries",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.309501,
+      "Groceries": 1.188167,
+      "Other": -0.471558,
+      "Pet Help": -0.372907,
+      "Repairs": -0.045342,
+      "Transport": 0.011142
+    }
+  },
+  {
+    "text": "Statistics textbook needed for college homework",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 2.073524,
+      "Groceries": -0.384469,
+      "Other": -0.47564,
+      "Pet Help": -0.267509,
+      "Repairs": -0.596387,
+      "Transport": -0.349519
+    }
+  },
+  {
+    "text": "Check on my guinea pigs and give them fresh hay and water",
+    "true_category": "Pet Help",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.321762,
+      "Groceries": 0.625638,
+      "Other": 0.025069,
+      "Pet Help": 0.110544,
+      "Repairs": -0.082895,
+      "Transport": -0.356594
+    }
+  },
+  {
+    "text": "quick grocery trip for sick senior",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.350527,
+      "Groceries": 0.843284,
+      "Other": -0.079826,
+      "Pet Help": 0.248785,
+      "Repairs": -0.275416,
+      "Transport": -0.3863
+    }
+  },
+  {
+    "text": "Need ride to hospital medical appointment on Thursday",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.469855,
+      "Groceries": -0.013305,
+      "Other": -0.683428,
+      "Pet Help": -0.549637,
+      "Repairs": -0.567048,
+      "Transport": 2.283272
+    }
+  },
+  {
+    "text": "Pick up reserved book on hold at neighborhood library branch",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 0.94475,
+      "Groceries": 0.406483,
+      "Other": -0.197667,
+      "Pet Help": -0.383612,
+      "Repairs": -0.48384,
+      "Transport": -0.286113
+    }
+  },
+  {
+    "text": "Door rubbing against frame and sticking shut, needs planer",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.282766,
+      "Groceries": -0.213421,
+      "Other": -0.17443,
+      "Pet Help": -0.267913,
+      "Repairs": 1.250977,
+      "Transport": -0.312447
+    }
+  },
+  {
+    "text": "Feed my cat and change water while away on trip",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.466038,
+      "Groceries": -0.14183,
+      "Other": -0.180451,
+      "Pet Help": 1.521167,
+      "Repairs": -0.261218,
+      "Transport": -0.471629
+    }
+  },
+  {
+    "text": "move heavy furniture boxes",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.362106,
+      "Groceries": -0.171666,
+      "Other": 1.198423,
+      "Pet Help": -0.359653,
+      "Repairs": -0.298938,
+      "Transport": -0.00606
+    }
+  },
+  {
+    "text": "Looking for a ride to the senior center every Tuesday",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.127921,
+      "Groceries": -0.256828,
+      "Other": -0.395702,
+      "Pet Help": 0.143023,
+      "Repairs": -0.573913,
+      "Transport": 1.211341
+    }
+  },
+  {
+    "text": "Ride to the pharmacy to pick up urgent prescription refills",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.514556,
+      "Groceries": 0.353111,
+      "Other": -0.39421,
+      "Pet Help": -0.494361,
+      "Repairs": -0.297017,
+      "Transport": 1.347033
+    }
+  },
+  {
+    "text": "ride to airport 6am",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.376055,
+      "Groceries": -0.323921,
+      "Other": -0.247528,
+      "Pet Help": -0.356992,
+      "Repairs": -0.288936,
+      "Transport": 1.593433
+    }
+  },
+  {
+    "text": "Look after pet turtle and check tank water temperature",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.344118,
+      "Groceries": -0.097877,
+      "Other": -0.05426,
+      "Pet Help": 0.853957,
+      "Repairs": 0.016443,
+      "Transport": -0.374145
+    }
+  },
+  {
+    "text": "Help carrying a heavy couch upstairs to second floor",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.418042,
+      "Groceries": -0.09468,
+      "Other": 1.067632,
+      "Pet Help": -0.304304,
+      "Repairs": -0.14503,
+      "Transport": -0.105575
+    }
+  },
+  {
+    "text": "Fence board blown down by strong wind, need nailing into post",
+    "true_category": "Repairs",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.181915,
+      "Groceries": 0.263867,
+      "Other": -0.167142,
+      "Pet Help": -0.000239,
+      "Repairs": 0.09018,
+      "Transport": -0.004752
+    }
+  },
+  {
+    "text": "Need a ride home from the grocery store with heavy purchases",
+    "true_category": "Transport",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.570266,
+      "Groceries": 1.054689,
+      "Other": -0.347315,
+      "Pet Help": -0.501918,
+      "Repairs": -0.617537,
+      "Transport": 0.982347
+    }
+  },
+  {
+    "text": "Help carrying heavy mattress down the stairs to disposal",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.416848,
+      "Groceries": -0.099277,
+      "Other": 1.072842,
+      "Pet Help": -0.301997,
+      "Repairs": -0.147397,
+      "Transport": -0.107323
+    }
+  },
+  {
+    "text": "Recovering from surgery, unable to drive to grocery store",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.429,
+      "Groceries": 1.247255,
+      "Other": -0.300564,
+      "Pet Help": -0.398524,
+      "Repairs": -0.337788,
+      "Transport": 0.21862
+    }
+  },
+  {
+    "text": "Walking two friendly dogs in neighborhood park",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.295411,
+      "Groceries": -0.104525,
+      "Other": 0.055514,
+      "Pet Help": 0.844509,
+      "Repairs": -0.192737,
+      "Transport": -0.30735
+    }
+  },
+  {
+    "text": "yard cleanup and raking",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.255282,
+      "Groceries": -0.182903,
+      "Other": 1.013692,
+      "Pet Help": -0.123106,
+      "Repairs": -0.178611,
+      "Transport": -0.27379
+    }
+  },
+  {
+    "text": "pluming leak in bathroom",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.22113,
+      "Groceries": -0.150527,
+      "Other": -0.108473,
+      "Pet Help": -0.002202,
+      "Repairs": 0.734866,
+      "Transport": -0.252534
+    }
+  },
+  {
+    "text": "Can someone bring me bottled spring water and electrolytes?",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.212613,
+      "Groceries": 0.455337,
+      "Other": 0.148074,
+      "Pet Help": -0.191714,
+      "Repairs": 0.038237,
+      "Transport": -0.237322
+    }
+  },
+  {
+    "text": "Grocery pickup needed for elderly resident",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.184495,
+      "Groceries": 1.249571,
+      "Other": -0.314904,
+      "Pet Help": -0.125233,
+      "Repairs": -0.546147,
+      "Transport": -0.078792
+    }
+  },
+  {
+    "text": "Transporting two large framed paintings to local gallery",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.427765,
+      "Groceries": -0.053752,
+      "Other": 0.054321,
+      "Pet Help": -0.414255,
+      "Repairs": -0.377075,
+      "Transport": 1.218528
+    }
+  },
+  {
+    "text": "Quick run to Safeway for coffee beans and milk",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.301642,
+      "Groceries": 1.29226,
+      "Other": -0.175238,
+      "Pet Help": -0.275208,
+      "Repairs": -0.214243,
+      "Transport": -0.325929
+    }
+  },
+  {
+    "text": "handyman repair needed",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": 0.140699,
+      "Groceries": -0.227664,
+      "Other": -0.442156,
+      "Pet Help": -0.019917,
+      "Repairs": 0.713848,
+      "Transport": -0.16481
+    }
+  },
+  {
+    "text": "Need Spanish language grammar workbook for high schooler",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 0.538171,
+      "Groceries": 0.304527,
+      "Other": -0.437996,
+      "Pet Help": -0.291958,
+      "Repairs": -0.118426,
+      "Transport": 0.005681
+    }
+  },
+  {
+    "text": "Ride needed to the DMV on Friday afternoon to take driving test",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": 0.267623,
+      "Groceries": -0.31767,
+      "Other": -0.421291,
+      "Pet Help": 0.138045,
+      "Repairs": -0.543991,
+      "Transport": 0.877285
+    }
+  },
+  {
+    "text": "Front door deadbolt lock is jammed and won't turn properly",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.267071,
+      "Groceries": -0.198321,
+      "Other": -0.156627,
+      "Pet Help": -0.248003,
+      "Repairs": 1.168438,
+      "Transport": -0.298416
+    }
+  },
+  {
+    "text": "Can a neighbor pick up breakfast items from the corner store?",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.371856,
+      "Groceries": 0.878672,
+      "Other": -0.264209,
+      "Pet Help": -0.148155,
+      "Repairs": -0.141447,
+      "Transport": 0.046995
+    }
+  },
+  {
+    "text": "Supermarket curbside order ready for pickup at Kroger",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.371844,
+      "Groceries": 1.335973,
+      "Other": -0.259908,
+      "Pet Help": -0.362262,
+      "Repairs": -0.263625,
+      "Transport": -0.078334
+    }
+  },
+  {
+    "text": "Feeding aquarium fish and small pets",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.249301,
+      "Groceries": -0.18539,
+      "Other": -0.14258,
+      "Pet Help": 0.710197,
+      "Repairs": 0.14257,
+      "Transport": -0.275496
+    }
+  },
+  {
+    "text": "Moving heavy metal file cabinets in home office",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.362341,
+      "Groceries": -0.186588,
+      "Other": 0.899077,
+      "Pet Help": -0.232849,
+      "Repairs": -0.320574,
+      "Transport": 0.203276
+    }
+  },
+  {
+    "text": "transport large desk across town",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.305982,
+      "Groceries": -0.249279,
+      "Other": -0.07126,
+      "Pet Help": -0.029685,
+      "Repairs": -0.233136,
+      "Transport": 0.889342
+    }
+  },
+  {
+    "text": "Walk my French bulldog for 20 minutes in the morning",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.099406,
+      "Groceries": -0.206372,
+      "Other": -0.128705,
+      "Pet Help": 0.58825,
+      "Repairs": -0.17044,
+      "Transport": 0.016674
+    }
+  },
+  {
+    "text": "walk my puppy 30 mins",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.327116,
+      "Groceries": -0.242058,
+      "Other": -0.184154,
+      "Pet Help": 1.305143,
+      "Repairs": -0.218123,
+      "Transport": -0.333693
+    }
+  },
+  {
+    "text": "Can you grab a loaf of bread and some apples on your way home?",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.319984,
+      "Groceries": 0.972644,
+      "Other": -0.188248,
+      "Pet Help": -0.122202,
+      "Repairs": -0.223787,
+      "Transport": -0.118424
+    }
+  },
+  {
+    "text": "Need help fixing a squeaky door hinge in the hallway",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.540491,
+      "Groceries": -0.116868,
+      "Other": -0.088954,
+      "Pet Help": -0.521352,
+      "Repairs": 1.409163,
+      "Transport": -0.141498
+    }
+  },
+  {
+    "text": "Fixing cracked electrical wall plate and loose socket",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.393382,
+      "Groceries": -0.331128,
+      "Other": -0.305194,
+      "Pet Help": -0.377025,
+      "Repairs": 1.820683,
+      "Transport": -0.413954
+    }
+  },
+  {
+    "text": "Walk two friendly pugs down to the lakefront",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.256343,
+      "Groceries": -0.175689,
+      "Other": -0.117542,
+      "Pet Help": 0.974538,
+      "Repairs": -0.154642,
+      "Transport": -0.270323
+    }
+  },
+  {
+    "text": "help moving heavy couch",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.475238,
+      "Groceries": -0.227812,
+      "Other": 1.804451,
+      "Pet Help": -0.389179,
+      "Repairs": -0.447269,
+      "Transport": -0.264952
+    }
+  },
+  {
+    "text": "Any neighbor have medical terminology handbook to borrow?",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 0.82505,
+      "Groceries": -0.164019,
+      "Other": -0.313076,
+      "Pet Help": 0.006055,
+      "Repairs": -0.338933,
+      "Transport": -0.015076
+    }
+  },
+  {
+    "text": "Play session with hyperactive puppy in backyard",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.321269,
+      "Groceries": -0.241052,
+      "Other": 0.470311,
+      "Pet Help": 0.484923,
+      "Repairs": -0.054758,
+      "Transport": -0.338155
+    }
+  },
+  {
+    "text": "Borrowing introductory sociology textbook",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 1.654868,
+      "Groceries": -0.320577,
+      "Other": -0.2645,
+      "Pet Help": -0.364634,
+      "Repairs": -0.295572,
+      "Transport": -0.409584
+    }
+  },
+  {
+    "text": "Car ride needed to veterinary hospital to pick up pet",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.391394,
+      "Groceries": 0.041367,
+      "Other": -0.621107,
+      "Pet Help": 0.424968,
+      "Repairs": -0.697818,
+      "Transport": 1.243983
+    }
+  },
+  {
+    "text": "Help bringing patio furniture inside before winter frost",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.392705,
+      "Groceries": -0.26522,
+      "Other": 1.158977,
+      "Pet Help": -0.279655,
+      "Repairs": -0.155561,
+      "Transport": -0.065836
+    }
+  },
+  {
+    "text": "Help setting up folding tables for community event",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.367233,
+      "Groceries": -0.240991,
+      "Other": 1.039463,
+      "Pet Help": -0.273094,
+      "Repairs": -0.311126,
+      "Transport": 0.152981
+    }
+  },
+  {
+    "text": "Walking energetic terrier around the block",
+    "true_category": "Pet Help",
+    "expected_prediction": "Pet Help",
+    "expected_scores": {
+      "Books": -0.221097,
+      "Groceries": -0.15457,
+      "Other": 0.072697,
+      "Pet Help": 0.682107,
+      "Repairs": -0.135277,
+      "Transport": -0.24386
+    }
+  },
+  {
+    "text": "Help assembling a flat-pack bookshelf",
+    "true_category": "Other",
+    "expected_prediction": "Other",
+    "expected_scores": {
+      "Books": -0.337627,
+      "Groceries": -0.219252,
+      "Other": 1.244675,
+      "Pet Help": -0.257396,
+      "Repairs": -0.165439,
+      "Transport": -0.264962
+    }
+  },
+  {
+    "text": "Grocery shopping assistance required due to injured leg",
+    "true_category": "Groceries",
+    "expected_prediction": "Groceries",
+    "expected_scores": {
+      "Books": -0.450469,
+      "Groceries": 1.215234,
+      "Other": 0.093985,
+      "Pet Help": -0.225609,
+      "Repairs": -0.216786,
+      "Transport": -0.416354
+    }
+  },
+  {
+    "text": "fawcet dripping repair pls",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.187415,
+      "Groceries": -0.044185,
+      "Other": -0.27479,
+      "Pet Help": -0.159831,
+      "Repairs": 0.911241,
+      "Transport": -0.24502
+    }
+  },
+  {
+    "text": "Broken wooden chair leg needs gluing and nailing",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.32782,
+      "Groceries": -0.261499,
+      "Other": -0.053319,
+      "Pet Help": -0.311455,
+      "Repairs": 1.224578,
+      "Transport": -0.270484
+    }
+  },
+  {
+    "text": "Ride needed for job interview downtown",
+    "true_category": "Transport",
+    "expected_prediction": "Transport",
+    "expected_scores": {
+      "Books": -0.083481,
+      "Groceries": -0.332237,
+      "Other": -0.446522,
+      "Pet Help": -0.173031,
+      "Repairs": -0.595051,
+      "Transport": 1.630322
+    }
+  },
+  {
+    "text": "borrowing history textbook",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 1.456241,
+      "Groceries": -0.280528,
+      "Other": -0.221318,
+      "Pet Help": -0.327054,
+      "Repairs": -0.254837,
+      "Transport": -0.372503
+    }
+  },
+  {
+    "text": "return books to library",
+    "true_category": "Books",
+    "expected_prediction": "Books",
+    "expected_scores": {
+      "Books": 1.400835,
+      "Groceries": -0.320896,
+      "Other": -0.173593,
+      "Pet Help": -0.376012,
+      "Repairs": -0.30452,
+      "Transport": -0.225813
+    }
+  },
+  {
+    "text": "Repairing broken wooden gate latch in front yard",
+    "true_category": "Repairs",
+    "expected_prediction": "Repairs",
+    "expected_scores": {
+      "Books": -0.478651,
+      "Groceries": -0.423556,
+      "Other": 0.303375,
+      "Pet Help": -0.360691,
+      "Repairs": 1.378871,
+      "Transport": -0.419349
+    }
+  }
+]

@@ -8,10 +8,16 @@ object RepositoryProvider {
     @Volatile
     private var initialized = false
 
+    @Volatile
+    var appContext: Context? = null
+        private set
+
     fun init(context: Context) {
         if (!initialized) {
             synchronized(this) {
                 if (!initialized) {
+                    appContext = context.applicationContext
+                    com.neighborhero.neighborhero.data.network.SessionManager.init(context.applicationContext)
                     AppDatabaseHelper.getInstance(context.applicationContext)
                     initialized = true
                 }

@@ -11,9 +11,14 @@ data class CreateHelpRequestDto(
     @SerializedName("requested_time") val requestedTime: String? = null,
     @SerializedName("is_urgent") val isUrgent: Boolean = false,
     @SerializedName("assigned_helper_id") val assignedHelperId: String? = null,
+    @SerializedName("target_helper_id") val targetHelperId: String? = null,
     @SerializedName("latitude") val latitude: Double? = null,
     @SerializedName("longitude") val longitude: Double? = null,
     @SerializedName("photo_url") val photoUrl: String? = null
+)
+
+data class TargetHelpRequestDto(
+    @SerializedName("target_helper_id") val targetHelperId: String
 )
 
 data class HelpRequestDto(
@@ -33,6 +38,9 @@ data class HelpRequestDto(
     @SerializedName("assigned_helper_id") val assignedHelperId: String? = null,
     @SerializedName("assigned_helper_name") val assignedHelperName: String? = null,
     @SerializedName("assigned_helper_avatar") val assignedHelperAvatar: String? = null,
+    @SerializedName("target_helper_id") val targetHelperId: String? = null,
+    @SerializedName("target_helper_name") val targetHelperName: String? = null,
+    @SerializedName("target_helper_avatar") val targetHelperAvatar: String? = null,
     @SerializedName("requester_id") val requesterId: String? = null,
     @SerializedName("requester_phone") val requesterPhone: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,

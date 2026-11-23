@@ -184,6 +184,7 @@ class HelpRequestRepository(
         location: String,
         tempId: String? = null,
         assignedHelperId: String? = null,
+        targetHelperId: String? = null,
         latitude: Double? = null,
         longitude: Double? = null
     ): Result<HelpRequest> {
@@ -199,6 +200,8 @@ class HelpRequestRepository(
                 location = location.ifBlank { "Maplewood District" },
                 distance = "0.4 mi away",
                 requestedTime = time.ifBlank { "Due Today, 4:00 PM" },
+                assignedHelperId = assignedHelperId,
+                targetHelperId = targetHelperId,
                 latitude = latitude,
                 longitude = longitude
             )
@@ -215,6 +218,7 @@ class HelpRequestRepository(
                 location = location,
                 requestedTime = time.ifBlank { "Due Today, 4:00 PM" },
                 assignedHelperId = assignedHelperId,
+                targetHelperId = targetHelperId,
                 latitude = latitude,
                 longitude = longitude
             )
@@ -225,6 +229,68 @@ class HelpRequestRepository(
                 Result.success(created)
             } else {
                 val msg = response.body()?.message ?: "Failed to create request"
+                _errorMessage.value = msg
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            _errorMessage.value = e.message
+            Result.failure(e)
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun setTargetHelper(requestId: String, targetHelperId: String): Result<HelpRequest> {
+        if (seedForTests) {
+            val existing = getRequestById(requestId)
+            if (existing != null) {
+                val updated = existing.copy(targetHelperId = targetHelperId)
+                addRequest(updated)
+                return Result.success(updated)
+            }
+            return Result.failure(Exception("Request not found"))
+        }
+        _isLoading.value = true
+        _errorMessage.value = null
+        return try {
+            val response = apiService.setTargetHelper(requestId, com.neighborhero.neighborhero.data.network.dto.TargetHelpRequestDto(targetHelperId))
+            if (response.isSuccessful && response.body()?.success == true) {
+                val updated = mapDtoToDomain(response.body()!!.data!!)
+                addRequest(updated)
+                Result.success(updated)
+            } else {
+                val msg = response.body()?.message ?: "Failed to send direct request to helper"
+                _errorMessage.value = msg
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            _errorMessage.value = e.message
+            Result.failure(e)
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun declineRemoteTask(requestId: String): Result<HelpRequest> {
+        if (seedForTests) {
+            val existing = getRequestById(requestId)
+            if (existing != null) {
+                val updated = existing.copy(status = RequestStatus.DECLINED)
+                addRequest(updated)
+                return Result.success(updated)
+            }
+            return Result.failure(Exception("Request not found"))
+        }
+        _isLoading.value = true
+        _errorMessage.value = null
+        return try {
+            val response = apiService.declineTask(requestId)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val updated = mapDtoToDomain(response.body()!!.data!!)
+                addRequest(updated)
+                Result.success(updated)
+            } else {
+                val msg = response.body()?.message ?: "Failed to decline task"
                 _errorMessage.value = msg
                 Result.failure(Exception(msg))
             }
@@ -307,10 +373,13 @@ class HelpRequestRepository(
             status = st,
             assignedHelperId = dto.assignedHelperId,
             assignedHelperName = dto.assignedHelperName,
+            targetHelperId = dto.targetHelperId,
+            targetHelperName = dto.targetHelperName,
             requesterId = dto.requesterId,
             requesterPhone = dto.requesterPhone,
             requesterAvatarUrl = dto.requesterAvatar,
             assignedHelperAvatarUrl = dto.assignedHelperAvatar,
+            targetHelperAvatarUrl = dto.targetHelperAvatar,
             latitude = dto.latitude,
             longitude = dto.longitude,
             photoUrl = dto.photoUrl

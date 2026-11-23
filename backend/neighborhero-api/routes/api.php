@@ -22,6 +22,10 @@ return function(Router $router): void {
     $router->get('/api/auth/me', [AuthController::class, 'me']);
     $router->put('/api/auth/profile', [AuthController::class, 'updateProfile']);
     $router->post('/api/auth/profile/photo', [AuthController::class, 'uploadPhoto']);
+    $router->post('/api/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+    $router->post('/api/auth/verify-otp', [AuthController::class, 'verifyOtp']);
+    $router->post('/api/auth/reset-password', [AuthController::class, 'resetPassword']);
+    $router->post('/api/auth/change-password', [AuthController::class, 'changePassword']);
     $router->get('/api/users/{id}', [AuthController::class, 'getUserProfile']);
     $router->get('/api/users/{id}/avatar', [AuthController::class, 'streamAvatar']);
 
@@ -32,6 +36,7 @@ return function(Router $router): void {
     $router->get('/api/requests/{id}', [HelpRequestController::class, 'show']);
     $router->get('/api/requests/{id}/recommended-helpers', [HelperController::class, 'recommendationsForRequest']);
     $router->post('/api/requests', [HelpRequestController::class, 'store']);
+    $router->post('/api/requests/{id}/target', [HelpRequestController::class, 'setTarget']);
     $router->post('/api/requests/{id}/cancel', [HelpRequestController::class, 'cancel']);
 
     // Helper Discovery, AI Matching & Leaderboard
@@ -42,6 +47,7 @@ return function(Router $router): void {
 
     // Task Lifecycle
     $router->post('/api/tasks/{id}/assign', [TaskController::class, 'assign']);
+    $router->post('/api/tasks/{id}/decline', [TaskController::class, 'decline']);
     $router->post('/api/tasks/{id}/confirm-start', [TaskController::class, 'confirmStart']);
     $router->post('/api/tasks/{id}/evidence/photo', [TaskController::class, 'uploadEvidencePhoto']);
     $router->get('/api/tasks/{id}/evidence', [TaskController::class, 'getEvidence']);

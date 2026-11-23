@@ -28,11 +28,19 @@ class TaskRepository {
             throw new RuntimeException("Requesters cannot accept or be assigned to their own requests", 403);
         }
 
+        // Direct / targeted helper requests can only be accepted by the specified helper
+        if (!empty($req['target_helper_id']) && $req['target_helper_id'] !== $helperId) {
+            throw new RuntimeException("This help request was sent privately to another helper.", 403);
+        }
+        if (!empty($req['target_helper_id']) && $actorUserId !== $req['target_helper_id']) {
+            throw new RuntimeException("Only the targeted helper can accept this request.", 403);
+        }
+
         if ($req['status'] !== 'OPEN') {
             if ($req['assigned_helper_id'] === $helperId) {
                 throw new RuntimeException("You have already accepted this task.", 409);
             }
-            if ($req['status'] === 'CANCELLED' || $req['status'] === 'COMPLETED') {
+            if ($req['status'] === 'CANCELLED' || $req['status'] === 'COMPLETED' || $req['status'] === 'DECLINED') {
                 throw new RuntimeException("This task is unavailable or has been {$req['status']}.", 400);
             }
             throw new RuntimeException("This task has already been accepted by another helper.", 409);
@@ -550,5 +558,63 @@ class TaskRepository {
         $stmt = $this->pdo->prepare("UPDATE task_live_locations SET is_active = 0 WHERE request_id = :req_id");
         $stmt->execute([':req_id' => $requestId]);
         return true;
+    }
+
+    public function declineHelper(string $requestId, string $helperId): array {
+        $req = $this->requestRepository->findById($requestId);
+        if (!$req) {
+            throw new RuntimeException("Request not found", 404);
+        }
+
+        if ($req['status'] !== 'OPEN') {
+            throw new RuntimeException("Only open requests can be declined.", 400);
+        }
+
+        if (empty($req['target_helper_id']) || $req['target_helper_id'] !== $helperId) {
+            throw new RuntimeException("You can only decline requests that were directly targeted to you.", 403);
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $isSqlite = ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite');
+            $nowExpr = $isSqlite ? "datetime('now')" : "NOW()";
+
+            $stmt = $this->pdo->prepare(
+                "UPDATE help_requests SET status = 'DECLINED', updated_at = {$nowExpr} WHERE id = :id AND status = 'OPEN'"
+            );
+            $stmt->execute([':id' => $requestId]);
+
+            // Record status history audit
+            $hStmt = $this->pdo->prepare(
+                "INSERT INTO task_status_history (id, request_id, changed_by_user_id, old_status, new_status)
+                 VALUES (:id, :req_id, :user_id, 'OPEN', 'DECLINED')"
+            );
+            $hStmt->execute([
+                ':id' => 'tsh_' . bin2hex(random_bytes(10)),
+                ':req_id' => $requestId,
+                ':user_id' => $helperId,
+            ]);
+
+            // Notify requester: Helper declined, requester can select another helper
+            $helper = $this->userRepository->findById($helperId);
+            $helperName = $helper['full_name'] ?? 'The helper';
+            $nStmt = $this->pdo->prepare(
+                "INSERT INTO notifications (id, user_id, title, message, type, related_request_id)
+                 VALUES (:id, :user_id, :title, :message, 'REQUEST_DECLINED', :req_id)"
+            );
+            $nStmt->execute([
+                ':id' => 'notif_' . bin2hex(random_bytes(10)),
+                ':user_id' => $req['requester_id'],
+                ':title' => 'Request Declined',
+                ':message' => "{$helperName} was unable to accept your request for \"{$req['title']}\". Tap to select another recommended helper.",
+                ':req_id' => $requestId,
+            ]);
+
+            $this->pdo->commit();
+            return $this->requestRepository->findById($requestId);
+        } catch (\Exception $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
     }
 }

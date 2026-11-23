@@ -25,6 +25,9 @@ class HelpRequestRepository {
                     r.assigned_helper_id,
                     h.full_name AS assigned_helper_name,
                     h.avatar_url AS assigned_helper_avatar,
+                    r.target_helper_id,
+                    th.full_name AS target_helper_name,
+                    th.avatar_url AS target_helper_avatar,
                     r.latitude, r.longitude,
                     r.photo_url,
                     r.requester_id,
@@ -32,6 +35,7 @@ class HelpRequestRepository {
              FROM help_requests r
              JOIN users u ON u.id = r.requester_id
              LEFT JOIN users h ON h.id = r.assigned_helper_id
+             LEFT JOIN users th ON th.id = r.target_helper_id
              WHERE r.id = :id
              LIMIT 1"
         );
@@ -40,9 +44,19 @@ class HelpRequestRepository {
         return $row ? $this->mapRow($row) : null;
     }
 
-    public function listAll(?string $category = null, ?string $status = null, int $page = 1, int $limit = 20): array {
+    public function listAll(?string $category = null, ?string $status = null, int $page = 1, int $limit = 20, ?string $viewerUserId = null): array {
         $where = [];
         $params = [];
+
+        // Privacy check: general requests (target_helper_id IS NULL) are visible to all.
+        // Targeted requests are ONLY visible to the target helper and the original requester.
+        if (!empty($viewerUserId)) {
+            $where[] = "(r.target_helper_id IS NULL OR r.target_helper_id = :viewer_user_id OR r.requester_id = :viewer_user_id_req)";
+            $params[':viewer_user_id'] = $viewerUserId;
+            $params[':viewer_user_id_req'] = $viewerUserId;
+        } else {
+            $where[] = "r.target_helper_id IS NULL";
+        }
 
         if ($category && $category !== 'All') {
             $trimmedCategory = trim($category);
@@ -73,12 +87,17 @@ class HelpRequestRepository {
                        r.assigned_helper_id,
                        h.full_name AS assigned_helper_name,
                        h.avatar_url AS assigned_helper_avatar,
+                       r.target_helper_id,
+                       th.full_name AS target_helper_name,
+                       th.avatar_url AS target_helper_avatar,
                        r.latitude, r.longitude,
+                       r.photo_url,
                        r.requester_id,
                        r.created_at, r.updated_at
                 FROM help_requests r
                 JOIN users u ON u.id = r.requester_id
                 LEFT JOIN users h ON h.id = r.assigned_helper_id
+                LEFT JOIN users th ON th.id = r.target_helper_id
                 {$whereClause}
                 ORDER BY r.is_urgent DESC, r.created_at DESC
                 LIMIT :limit OFFSET :offset";
@@ -108,6 +127,9 @@ class HelpRequestRepository {
                     r.assigned_helper_id,
                     h.full_name AS assigned_helper_name,
                     h.avatar_url AS assigned_helper_avatar,
+                    r.target_helper_id,
+                    th.full_name AS target_helper_name,
+                    th.avatar_url AS target_helper_avatar,
                     r.latitude, r.longitude,
                     r.photo_url,
                     r.requester_id,
@@ -115,6 +137,7 @@ class HelpRequestRepository {
              FROM help_requests r
              JOIN users u ON u.id = r.requester_id
              LEFT JOIN users h ON h.id = r.assigned_helper_id
+             LEFT JOIN users th ON th.id = r.target_helper_id
              WHERE r.requester_id = :req_id
              ORDER BY r.created_at DESC"
         );
@@ -135,6 +158,9 @@ class HelpRequestRepository {
                     r.assigned_helper_id,
                     h.full_name AS assigned_helper_name,
                     h.avatar_url AS assigned_helper_avatar,
+                    r.target_helper_id,
+                    th.full_name AS target_helper_name,
+                    th.avatar_url AS target_helper_avatar,
                     r.latitude, r.longitude,
                     r.photo_url,
                     r.requester_id,
@@ -142,6 +168,7 @@ class HelpRequestRepository {
              FROM help_requests r
              JOIN users u ON u.id = r.requester_id
              LEFT JOIN users h ON h.id = r.assigned_helper_id
+             LEFT JOIN users th ON th.id = r.target_helper_id
              WHERE r.assigned_helper_id = :helper_id
              ORDER BY r.created_at DESC"
         );
@@ -152,6 +179,8 @@ class HelpRequestRepository {
     public function create(array $data): array {
         $id = $data['id'] ?? ('req_' . bin2hex(random_bytes(10)));
         $assignedHelperId = !empty($data['assigned_helper_id']) ? $data['assigned_helper_id'] : null;
+        $targetHelperId = !empty($data['target_helper_id']) ? $data['target_helper_id'] : null;
+        // Targeted requests remain OPEN until accepted by the targeted helper
         $status = !empty($data['status']) ? $data['status'] : ($assignedHelperId ? 'IN_PROGRESS' : 'OPEN');
         $latitude = isset($data['latitude']) && is_numeric($data['latitude']) ? (float)$data['latitude'] : null;
         $longitude = isset($data['longitude']) && is_numeric($data['longitude']) ? (float)$data['longitude'] : null;
@@ -159,8 +188,8 @@ class HelpRequestRepository {
         $photoUrl = !empty($data['photo_url']) ? $data['photo_url'] : null;
 
         $stmt = $this->pdo->prepare(
-            "INSERT INTO help_requests (id, requester_id, title, category, description, location, distance, requested_time, is_urgent, status, assigned_helper_id, latitude, longitude, photo_url)
-             VALUES (:id, :requester_id, :title, :category, :description, :location, :distance, :requested_time, :is_urgent, :status, :assigned_helper_id, :latitude, :longitude, :photo_url)"
+            "INSERT INTO help_requests (id, requester_id, title, category, description, location, distance, requested_time, is_urgent, status, assigned_helper_id, target_helper_id, latitude, longitude, photo_url)
+             VALUES (:id, :requester_id, :title, :category, :description, :location, :distance, :requested_time, :is_urgent, :status, :assigned_helper_id, :target_helper_id, :latitude, :longitude, :photo_url)"
         );
         $stmt->execute([
             ':id' => $id,
@@ -174,12 +203,23 @@ class HelpRequestRepository {
             ':is_urgent' => !empty($data['is_urgent']) ? 1 : 0,
             ':status' => $status,
             ':assigned_helper_id' => $assignedHelperId,
+            ':target_helper_id' => $targetHelperId,
             ':latitude' => $latitude,
             ':longitude' => $longitude,
             ':photo_url' => $photoUrl,
         ]);
 
         return $this->findById($id);
+    }
+
+    public function setTargetHelper(string $requestId, string $targetHelperId): bool {
+        $stmt = $this->pdo->prepare(
+            "UPDATE help_requests SET target_helper_id = :target_helper_id, updated_at = NOW() WHERE id = :id AND status = 'OPEN'"
+        );
+        return $stmt->execute([
+            ':id' => $requestId,
+            ':target_helper_id' => $targetHelperId,
+        ]);
     }
 
     public function updateStatus(string $requestId, string $newStatus, ?string $helperId = null, ?string $changedByUserId = null): bool {
@@ -261,6 +301,9 @@ class HelpRequestRepository {
             'assigned_helper_id' => $row['assigned_helper_id'] ? (string)$row['assigned_helper_id'] : null,
             'assigned_helper_name' => $row['assigned_helper_name'] ? (string)$row['assigned_helper_name'] : null,
             'assigned_helper_avatar' => !empty($row['assigned_helper_avatar']) ? (string)$row['assigned_helper_avatar'] : null,
+            'target_helper_id' => !empty($row['target_helper_id']) ? (string)$row['target_helper_id'] : null,
+            'target_helper_name' => !empty($row['target_helper_name']) ? (string)$row['target_helper_name'] : null,
+            'target_helper_avatar' => !empty($row['target_helper_avatar']) ? (string)$row['target_helper_avatar'] : null,
             'latitude' => isset($row['latitude']) && is_numeric($row['latitude']) ? (float)$row['latitude'] : null,
             'longitude' => isset($row['longitude']) && is_numeric($row['longitude']) ? (float)$row['longitude'] : null,
             'photo_url' => !empty($row['photo_url']) ? (string)$row['photo_url'] : null,

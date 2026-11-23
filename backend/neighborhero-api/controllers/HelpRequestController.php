@@ -23,7 +23,10 @@ class HelpRequestController {
         $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
         $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
 
-        $requests = $this->repository->listAll($category, $status, $page, $limit);
+        $user = AuthMiddleware::authenticate(false);
+        $viewerUserId = $user ? $user['id'] : null;
+
+        $requests = $this->repository->listAll($category, $status, $page, $limit, $viewerUserId);
         Response::success($requests);
     }
 
@@ -59,9 +62,21 @@ class HelpRequestController {
             $category = 'Other';
         }
 
-        $assignedHelperId = !empty($input['assigned_helper_id']) ? trim((string)$input['assigned_helper_id']) : (!empty($input['target_helper_id']) ? trim((string)$input['target_helper_id']) : null);
+        $targetHelperId = !empty($input['target_helper_id']) ? trim((string)$input['target_helper_id']) : null;
+        $assignedHelperId = !empty($input['assigned_helper_id']) ? trim((string)$input['assigned_helper_id']) : null;
         $latitude = isset($input['latitude']) && is_numeric($input['latitude']) ? (float)$input['latitude'] : null;
         $longitude = isset($input['longitude']) && is_numeric($input['longitude']) ? (float)$input['longitude'] : null;
+
+        if ($targetHelperId) {
+            if ($targetHelperId === $user['id']) {
+                Response::error("You cannot send a direct help request to yourself.", 422);
+            }
+            $userRepo = new \NeighborHero\Repositories\UserRepository(\NeighborHero\Services\Database::getConnection());
+            $targetUser = $userRepo->findById($targetHelperId);
+            if (!$targetUser) {
+                Response::error("Selected helper not found.", 404);
+            }
+        }
 
         $created = $this->repository->create([
             'requester_id' => $user['id'],
@@ -73,12 +88,23 @@ class HelpRequestController {
             'requested_time' => !empty($input['requested_time']) ? trim($input['requested_time']) : 'Due Today, 4:00 PM',
             'is_urgent' => !empty($input['is_urgent']),
             'assigned_helper_id' => $assignedHelperId,
+            'target_helper_id' => $targetHelperId,
             'latitude' => $latitude,
             'longitude' => $longitude,
             'photo_url' => !empty($input['photo_url']) ? trim((string)$input['photo_url']) : null,
         ]);
 
-        if ($assignedHelperId) {
+        if ($targetHelperId) {
+            $notifRepo = new \NeighborHero\Repositories\NotificationRepository(\NeighborHero\Services\Database::getConnection());
+            $requesterName = $user['full_name'] ?? 'A neighbor';
+            $notifRepo->create([
+                'user_id' => $targetHelperId,
+                'title' => 'New Direct Help Request',
+                'message' => "{$requesterName} requested your help for: {$created['title']}",
+                'type' => 'REQUEST_ASSIGNED',
+                'related_request_id' => $created['id'],
+            ]);
+        } elseif ($assignedHelperId) {
             $notifRepo = new \NeighborHero\Repositories\NotificationRepository(\NeighborHero\Services\Database::getConnection());
             $requesterName = $user['full_name'] ?? 'A neighbor';
             $notifRepo->create([
@@ -91,6 +117,54 @@ class HelpRequestController {
         }
 
         Response::success($created, 'Help request created successfully', 201);
+    }
+
+    public function setTarget(string $id): void {
+        $user = AuthMiddleware::authenticate(true);
+        $req = $this->repository->findById($id);
+
+        if (!$req) {
+            Response::notFound("Help request '{$id}' not found.");
+        }
+
+        if ($req['requester_id'] !== $user['id']) {
+            Response::forbidden("Only the original requester can direct this request to a helper.");
+        }
+
+        if ($req['status'] !== 'OPEN') {
+            Response::error("Only open requests can be directed to a helper.", 400);
+        }
+
+        $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+        $targetHelperId = !empty($input['target_helper_id']) ? trim((string)$input['target_helper_id']) : null;
+        if (!$targetHelperId) {
+            Response::error("target_helper_id is required.", 422);
+        }
+        if ($targetHelperId === $user['id']) {
+            Response::error("You cannot direct a help request to yourself.", 422);
+        }
+
+        $userRepo = new \NeighborHero\Repositories\UserRepository(\NeighborHero\Services\Database::getConnection());
+        $targetUser = $userRepo->findById($targetHelperId);
+        if (!$targetUser) {
+            Response::error("Selected helper not found.", 404);
+        }
+
+        $this->repository->setTargetHelper($id, $targetHelperId);
+
+        // Notify only the selected helper
+        $notifRepo = new \NeighborHero\Repositories\NotificationRepository(\NeighborHero\Services\Database::getConnection());
+        $requesterName = $user['full_name'] ?? 'A neighbor';
+        $notifRepo->create([
+            'user_id' => $targetHelperId,
+            'title' => 'New Direct Help Request',
+            'message' => "{$requesterName} requested your help for: {$req['title']}",
+            'type' => 'REQUEST_ASSIGNED',
+            'related_request_id' => $id,
+        ]);
+
+        $updated = $this->repository->findById($id);
+        Response::success($updated, 'Direct request sent to helper successfully.');
     }
 
     public function cancel(string $id): void {

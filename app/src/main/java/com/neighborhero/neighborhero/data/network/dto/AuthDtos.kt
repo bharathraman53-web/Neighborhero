@@ -47,3 +47,40 @@ data class UserDto(
     @SerializedName("skills") val skills: List<String> = emptyList(),
     @SerializedName("role") val role: String? = null
 )
+
+data class ForgotPasswordRequest(
+    @SerializedName("email_or_phone") val emailOrPhone: String
+)
+
+data class ForgotPasswordResponseData(
+    @SerializedName("identifier") val identifier: String,
+    @SerializedName("debug_otp") val debugOtp: String? = null,
+    @SerializedName("expires_in_minutes") val expiresInMinutes: Int = 10
+)
+
+data class VerifyOtpRequest(
+    @SerializedName("email_or_phone") val emailOrPhone: String,
+    @SerializedName("otp") val otp: String
+)
+
+data class VerifyOtpResponseData(
+    @SerializedName("reset_token") val resetToken: String,
+    @SerializedName("message") val message: String = ""
+)
+
+data class ResetPasswordRequest(
+    @SerializedName("reset_token") val resetToken: String,
+    @SerializedName("new_password") val newPassword: String,
+    @SerializedName("confirm_password") val confirmPassword: String
+)
+
+data class ChangePasswordRequest(
+    @SerializedName("current_password") val currentPassword: String,
+    @SerializedName("new_password") val newPassword: String,
+    @SerializedName("confirm_password") val confirmPassword: String
+)
+
+data class ChangePasswordResponseData(
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("message") val message: String = ""
+)
