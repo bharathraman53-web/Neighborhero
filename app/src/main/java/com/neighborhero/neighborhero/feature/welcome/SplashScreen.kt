@@ -36,6 +36,7 @@ fun SplashScreen(
     onNavigateToDashboard: (isHelper: Boolean) -> Unit,
     onNavigateToWelcome: () -> Unit,
     onNavigateToLogin: (() -> Unit)? = null,
+    hasPendingDeepLink: Boolean = false,
     sessionManager: SessionManager = SessionManager.getInstance()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -55,7 +56,8 @@ fun SplashScreen(
 
     LaunchedEffect(Unit) {
         startAnimation = true
-        delay(1200L)
+        // Skip splash delay when launched directly from an SOS notification tap with active session
+        delay(if (hasPendingDeepLink) 250L else 1200L)
 
         val isBiometricReady = com.neighborhero.neighborhero.security.BiometricAuthManager.isBiometricLoginReady(context)
 

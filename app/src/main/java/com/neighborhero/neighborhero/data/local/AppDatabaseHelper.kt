@@ -15,7 +15,7 @@ class AppDatabaseHelper private constructor(context: Context) : SQLiteOpenHelper
 ) {
     companion object {
         const val DATABASE_NAME = "neighborhero_cache.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
 
         @Volatile
         private var instance: AppDatabaseHelper? = null
@@ -60,6 +60,10 @@ class AppDatabaseHelper private constructor(context: Context) : SQLiteOpenHelper
         if (oldVersion < 3) {
             ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_PHOTO_URL, "TEXT")
         }
+        if (oldVersion < 4) {
+            ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_REQUESTER_PHONE, "TEXT")
+            ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_ASSIGNED_HELPER_PHONE, "TEXT")
+        }
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -68,6 +72,8 @@ class AppDatabaseHelper private constructor(context: Context) : SQLiteOpenHelper
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_LATITUDE, "REAL")
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_LONGITUDE, "REAL")
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_REQUESTER_ID, "TEXT")
+        ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_REQUESTER_PHONE, "TEXT")
+        ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_ASSIGNED_HELPER_PHONE, "TEXT")
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_TARGET_HELPER_ID, "TEXT")
         ensureColumnExists(db, HelpRequestDao.TABLE_NAME, HelpRequestDao.COL_TARGET_HELPER_NAME, "TEXT")
     }

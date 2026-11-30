@@ -107,10 +107,10 @@ class ChatRepository {
              FROM chat_conversations c
              JOIN users u1 ON u1.id = c.participant1_id
              JOIN users u2 ON u2.id = c.participant2_id
-             WHERE c.participant1_id = :uid OR c.participant2_id = :uid
+             WHERE c.participant1_id = :uid1 OR c.participant2_id = :uid2
              ORDER BY c.updated_at DESC"
         );
-        $stmt->execute([':uid' => $userId]);
+        $stmt->execute([':uid1' => $userId, ':uid2' => $userId]);
         $rows = $stmt->fetchAll();
 
         $result = [];
@@ -326,7 +326,7 @@ class ChatRepository {
                 "New message from {$senderName}",
                 mb_substr($trimmed, 0, 100),
                 'NEW_MESSAGE',
-                $conv['request_id'] ?? null
+                $conversationId
             );
         } catch (Throwable $_) {}
 

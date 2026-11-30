@@ -43,6 +43,8 @@ data class UserDto(
     @SerializedName("is_verified") val isVerified: Boolean = true,
     @SerializedName("points") val points: Int = 0,
     @SerializedName("completed_tasks_count") val completedTasksCount: Int = 0,
+    @SerializedName("sos_completed_count") val sosCompletedCount: Int = 0,
+    @SerializedName("sos_bonus_points_earned") val sosBonusPointsEarned: Int = 0,
     @SerializedName("rating") val rating: Float = 5.0f,
     @SerializedName("skills") val skills: List<String> = emptyList(),
     @SerializedName("role") val role: String? = null
@@ -83,4 +85,9 @@ data class ChangePasswordRequest(
 data class ChangePasswordResponseData(
     @SerializedName("token") val token: String? = null,
     @SerializedName("message") val message: String = ""
+)
+
+data class LogoutRequest(
+    @SerializedName("fcm_token") val fcmToken: String? = null,
+    @SerializedName("device_name") val deviceName: String? = null
 )

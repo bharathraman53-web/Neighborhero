@@ -60,7 +60,7 @@ class HelpRequestViewModel(
     }
 
     fun getRequest(id: String?): HelpRequest? {
-        if (id == null) return requests.value.firstOrNull()
+        if (id.isNullOrBlank()) return null
         return repository.getRequestById(id) ?: requests.value.find { it.id == id }
     }
 
@@ -125,6 +125,7 @@ class HelpRequestViewModel(
                     tempId = newId,
                     assignedHelperId = assignedHelperId,
                     targetHelperId = targetHelperId,
+                    targetHelperName = targetHelperName,
                     latitude = latitude,
                     longitude = longitude
                 )
@@ -158,7 +159,7 @@ class HelpRequestViewModel(
     ) {
         viewModelScope.launch {
             try {
-                val result = repository.setTargetHelper(requestId, targetHelperId)
+                val result = repository.setTargetHelper(requestId, targetHelperId, targetHelperName)
                 if (result.isSuccess) {
                     val updated = result.getOrNull()
                     repository.fetchRequests()
@@ -242,6 +243,6 @@ class HelpRequestViewModel(
 
     fun verifyCompletion(requestId: String) {
         repository.updateRequestStatus(requestId, RequestStatus.COMPLETED)
-        RepositoryProvider.userRepository.addPoints(150)
+        // Requester receives 0 points; backend awards 150 points strictly to the helper.
     }
 }

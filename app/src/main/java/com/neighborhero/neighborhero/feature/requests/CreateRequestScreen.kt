@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
@@ -55,6 +56,24 @@ fun CreateRequestScreen(
     isSubmitting: Boolean = false,
     errorMessage: String? = null,
     onDismissError: () -> Unit = {},
+    onPublishToCommunity: ((
+        title: String,
+        category: String,
+        description: String,
+        time: String,
+        location: String,
+        latitude: Double?,
+        longitude: Double?
+    ) -> Unit)? = null,
+    onFindRecommendedHelper: ((
+        title: String,
+        category: String,
+        description: String,
+        time: String,
+        location: String,
+        latitude: Double?,
+        longitude: Double?
+    ) -> Unit)? = null,
     onSubmitRequest: (
         title: String,
         category: String,
@@ -63,7 +82,9 @@ fun CreateRequestScreen(
         location: String,
         latitude: Double?,
         longitude: Double?
-    ) -> Unit
+    ) -> Unit = { title, cat, desc, time, loc, lat, lng ->
+        onPublishToCommunity?.invoke(title, cat, desc, time, loc, lat, lng)
+    }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -74,6 +95,37 @@ fun CreateRequestScreen(
     var description by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("Maplewood District") }
+    var localValidationMessage by remember { mutableStateOf<String?>(null) }
+    val activeErrorMessage = errorMessage ?: localValidationMessage
+
+    fun validateInputs(): Boolean {
+        localValidationMessage = null
+        val trimmedTitle = title.trim()
+        val trimmedDesc = description.trim()
+        val trimmedLoc = location.trim()
+
+        if (trimmedTitle.isBlank()) {
+            localValidationMessage = "Please enter a title for your request."
+            return false
+        }
+        if (trimmedTitle.length < 3) {
+            localValidationMessage = "Title must be at least 3 characters long."
+            return false
+        }
+        if (trimmedDesc.isBlank()) {
+            localValidationMessage = "Please describe the help you need."
+            return false
+        }
+        if (trimmedDesc.length < 5) {
+            localValidationMessage = "Description must be at least 5 characters long."
+            return false
+        }
+        if (trimmedLoc.isBlank()) {
+            localValidationMessage = "Please specify a location."
+            return false
+        }
+        return true
+    }
 
     // Location & GPS states
     var detectedLatitude by remember { mutableStateOf<Double?>(null) }
@@ -193,7 +245,7 @@ fun CreateRequestScreen(
                 }
 
                 // Inline Error Card
-                AnimatedVisibility(visible = !errorMessage.isNullOrBlank()) {
+                AnimatedVisibility(visible = !activeErrorMessage.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = GlassTheme.warningBadgeBg,
@@ -217,12 +269,15 @@ fun CreateRequestScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = errorMessage ?: "",
+                                    text = activeErrorMessage ?: "",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                     color = GlassTheme.warningBadgeText
                                 )
                             }
-                            IconButton(onClick = onDismissError) {
+                            IconButton(onClick = {
+                                localValidationMessage = null
+                                onDismissError()
+                            }) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Dismiss",
@@ -637,29 +692,253 @@ fun CreateRequestScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                // Pitch-Black Pill Publish Button
-                BlackPillButton(
-                    text = if (isSubmitting) "Publishing Request..." else "Publish Help Request",
-                    onClick = {
-                        if (!isSubmitting && title.isNotBlank()) {
-                            onSubmitRequest(
-                                title,
-                                selectedCategory,
-                                description,
-                                time,
-                                location,
-                                detectedLatitude,
-                                detectedLongitude
-                            )
+                if (!targetHelperId.isNullOrBlank()) {
+                    // Direct helper targeting mode
+                    BlackPillButton(
+                        text = if (isSubmitting) "Sending Direct Request..." else "Send Direct Request to ${targetHelperName ?: "Helper"}",
+                        onClick = {
+                            if (!isSubmitting) {
+                                if (!validateInputs()) return@BlackPillButton
+                                val trimmedTitle = title.trim()
+                                val trimmedDesc = description.trim()
+                                val trimmedLoc = location.trim()
+                                val effectiveCat = selectedCategory.ifBlank { nlpSuggestedCategory?.ifBlank { "Other" } ?: "Other" }
+                                val effectiveTime = time.ifBlank { "Due Today, 4:00 PM" }
+
+                                onSubmitRequest(
+                                    trimmedTitle,
+                                    effectiveCat,
+                                    trimmedDesc,
+                                    effectiveTime,
+                                    trimmedLoc,
+                                    detectedLatitude,
+                                    detectedLongitude
+                                )
+                            }
+                        },
+                        isFullWidth = true,
+                        isLoading = isSubmitting,
+                        enabled = !isSubmitting,
+                        icon = Icons.Default.Handshake
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            if (!isSubmitting) {
+                                if (!validateInputs()) return@OutlinedButton
+                                val trimmedTitle = title.trim()
+                                val trimmedDesc = description.trim()
+                                val trimmedLoc = location.trim()
+                                val effectiveCat = selectedCategory.ifBlank { nlpSuggestedCategory?.ifBlank { "Other" } ?: "Other" }
+                                val effectiveTime = time.ifBlank { "Due Today, 4:00 PM" }
+
+                                onPublishToCommunity?.invoke(
+                                    trimmedTitle,
+                                    effectiveCat,
+                                    trimmedDesc,
+                                    effectiveTime,
+                                    trimmedLoc,
+                                    detectedLatitude,
+                                    detectedLongitude
+                                ) ?: onSubmitRequest(
+                                    trimmedTitle,
+                                    effectiveCat,
+                                    trimmedDesc,
+                                    effectiveTime,
+                                    trimmedLoc,
+                                    detectedLatitude,
+                                    detectedLongitude
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, GlassTheme.secondaryButtonBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = GlassTheme.cardBackground.copy(alpha = 0.5f)
+                        ),
+                        enabled = !isSubmitting
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            tint = GlassTheme.textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Publish to Community instead",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            ),
+                            color = GlassTheme.textPrimary
+                        )
+                    }
+                } else {
+                    // Dual actions: Find a Recommended Helper vs Publish to Community
+
+                    // 1. Find a Recommended Helper (Private Request Flow)
+                    Surface(
+                        onClick = {
+                            if (!isSubmitting) {
+                                if (!validateInputs()) return@Surface
+                                val trimmedTitle = title.trim()
+                                val trimmedDesc = description.trim()
+                                val trimmedLoc = location.trim()
+                                val effectiveCat = selectedCategory.ifBlank { nlpSuggestedCategory?.ifBlank { "Other" } ?: "Other" }
+                                val effectiveTime = time.ifBlank { "Due Today, 4:00 PM" }
+
+                                (onFindRecommendedHelper ?: onSubmitRequest).invoke(
+                                    trimmedTitle,
+                                    effectiveCat,
+                                    trimmedDesc,
+                                    effectiveTime,
+                                    trimmedLoc,
+                                    detectedLatitude,
+                                    detectedLongitude
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = GlassTheme.cardBackground,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (title.isNotBlank()) GlassTheme.accent.copy(alpha = 0.8f) else GlassTheme.cardBorder
+                        ),
+                        enabled = !isSubmitting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(GlassTheme.accent.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = GlassTheme.accent,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Find a Recommended Helper",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp
+                                        ),
+                                        color = if (title.isNotBlank()) GlassTheme.textPrimary else GlassTheme.textMuted
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = GlassTheme.accent.copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            text = "PRIVATE",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            ),
+                                            color = GlassTheme.accent,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Select one helper privately via AI matching",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = GlassTheme.textSecondary
+                                )
+                            }
                         }
-                    },
-                    isFullWidth = true,
-                    isLoading = isSubmitting,
-                    enabled = !isSubmitting && title.isNotBlank(),
-                    icon = Icons.AutoMirrored.Filled.Send
-                )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Distinctive visual divider
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            color = GlassTheme.divider
+                        )
+                        Text(
+                            text = "OR",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = GlassTheme.textMuted,
+                                fontSize = 11.sp
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            color = GlassTheme.divider
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 2. Publish to Community (Public Request Flow)
+                    BlackPillButton(
+                        text = if (isSubmitting) "Publishing to Community..." else "Publish to Community",
+                        onClick = {
+                            if (!isSubmitting) {
+                                if (!validateInputs()) return@BlackPillButton
+                                val trimmedTitle = title.trim()
+                                val trimmedDesc = description.trim()
+                                val trimmedLoc = location.trim()
+                                val effectiveCat = selectedCategory.ifBlank { nlpSuggestedCategory?.ifBlank { "Other" } ?: "Other" }
+                                val effectiveTime = time.ifBlank { "Due Today, 4:00 PM" }
+
+                                (onPublishToCommunity ?: onSubmitRequest).invoke(
+                                    trimmedTitle,
+                                    effectiveCat,
+                                    trimmedDesc,
+                                    effectiveTime,
+                                    trimmedLoc,
+                                    detectedLatitude,
+                                    detectedLongitude
+                                )
+                            }
+                        },
+                        isFullWidth = true,
+                        isLoading = isSubmitting,
+                        enabled = !isSubmitting,
+                        icon = Icons.AutoMirrored.Filled.Send
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Broadcasts to all eligible community helpers",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            color = GlassTheme.textMuted
+                        ),
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(28.dp))
             }

@@ -49,6 +49,17 @@ class SessionManager(private var appContext: Context? = null) {
                 instance ?: SessionManager(context?.applicationContext).also { instance = it }
             }
         }
+
+        fun getUserId(): String? = getInstance().getUserId()
+        fun getToken(): String? = getInstance().getToken()
+        fun isLoggedIn(): Boolean = !getInstance().getToken().isNullOrBlank()
+
+        fun resetForTesting() {
+            synchronized(this) {
+                instance?.clearSession()
+                instance = null
+            }
+        }
     }
 
     // In-memory fallback if Context is null (e.g. in unit tests)
@@ -95,7 +106,7 @@ class SessionManager(private var appContext: Context? = null) {
             if (location != null) editor.putString(KEY_LOCATION, location) else editor.remove(KEY_LOCATION)
             if (lat != null) editor.putFloat(KEY_LATITUDE, lat.toFloat()) else editor.remove(KEY_LATITUDE)
             if (lng != null) editor.putFloat(KEY_LONGITUDE, lng.toFloat()) else editor.remove(KEY_LONGITUDE)
-            editor.apply()
+            editor.commit()
         }
     }
 
@@ -134,6 +145,6 @@ class SessionManager(private var appContext: Context? = null) {
         inMemoryLocation = null
         inMemoryLat = null
         inMemoryLng = null
-        prefs?.edit()?.clear()?.apply()
+        prefs?.edit()?.clear()?.commit()
     }
 }

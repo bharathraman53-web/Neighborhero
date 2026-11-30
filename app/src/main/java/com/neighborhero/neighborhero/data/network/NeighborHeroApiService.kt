@@ -19,7 +19,10 @@ interface NeighborHeroApiService {
     suspend fun login(@Body request: LoginRequest): Response<ApiResponse<AuthResponseData>>
 
     @POST("auth/logout")
-    suspend fun logout(): Response<ApiResponse<Unit>>
+    suspend fun logout(
+        @Body request: LogoutRequest = LogoutRequest(),
+        @Header("Authorization") authHeader: String? = null
+    ): Response<ApiResponse<Unit>>
 
     @POST("auth/forgot-password")
     suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Response<ApiResponse<ForgotPasswordResponseData>>
@@ -154,6 +157,9 @@ interface NeighborHeroApiService {
     ): Response<ApiResponse<Unit>>
 
     // --- Chat ---
+    @GET("chat/conversations")
+    suspend fun getChatConversations(): Response<ApiResponse<List<ChatConversationDto>>>
+
     @GET("chat/messages")
     suspend fun getChatMessages(
         @Query("conversation_id") conversationId: String? = null,
@@ -184,5 +190,70 @@ interface NeighborHeroApiService {
     // --- Task History ---
     @GET("tasks/history")
     suspend fun getTaskHistory(): Response<ApiResponse<List<TaskHistoryDto>>>
+
+    // --- SOS Emergency Alerts ---
+    @POST("sos")
+    suspend fun createEmergency(@Body request: CreateSosEmergencyDto): Response<ApiResponse<SosEmergencyDto>>
+
+    @GET("sos/active")
+    suspend fun getActiveEmergencies(
+        @Query("lat") lat: Double? = null,
+        @Query("lng") lng: Double? = null,
+        @Query("radius") radius: Double? = null
+    ): Response<ApiResponse<List<SosEmergencyDto>>>
+
+    @GET("sos/my-active")
+    suspend fun getMyActiveEmergency(): Response<ApiResponse<SosEmergencyDto?>>
+
+    @GET("sos/{id}")
+    suspend fun getEmergencyById(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/respond")
+    suspend fun respondToEmergency(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/on-the-way")
+    suspend fun markSosOnTheWay(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/arrived")
+    suspend fun markSosArrived(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/complete")
+    suspend fun completeSosEmergency(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/confirm-completion")
+    suspend fun confirmSosCompletion(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/report-problem")
+    suspend fun reportSosProblem(
+        @Path("id") id: String,
+        @Body body: SosReportProblemDto
+    ): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/resolve")
+    suspend fun resolveEmergency(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/cancel")
+    suspend fun cancelEmergency(@Path("id") id: String): Response<ApiResponse<SosEmergencyDto>>
+
+    @POST("sos/{id}/location")
+    suspend fun updateSosLiveLocation(
+        @Path("id") id: String,
+        @Body body: UpdateLiveLocationDto
+    ): Response<ApiResponse<SosLiveLocationDto>>
+
+    @GET("sos/{id}/location")
+    suspend fun getSosLiveLocation(@Path("id") id: String): Response<ApiResponse<SosLiveLocationDto>>
+
+    @POST("sos/{id}/stop-location")
+    suspend fun stopSosLiveLocation(@Path("id") id: String): Response<ApiResponse<Unit>>
+
+    @POST("users/fcm-token")
+    suspend fun registerFcmToken(@Body request: RegisterFcmTokenDto): Response<ApiResponse<Map<String, Any>>>
+
+    @POST("users/fcm-token/deactivate")
+    suspend fun deactivateFcmToken(
+        @Body request: LogoutRequest,
+        @Header("Authorization") authHeader: String? = null
+    ): Response<ApiResponse<Map<String, Any>>>
 }
 

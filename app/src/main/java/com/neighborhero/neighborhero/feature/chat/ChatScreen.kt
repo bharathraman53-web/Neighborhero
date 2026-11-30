@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.VpnKey
@@ -23,9 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.neighborhero.neighborhero.data.model.ChatConversation
 import com.neighborhero.neighborhero.data.model.ChatMessage
 import com.neighborhero.neighborhero.ui.components.GlassCard
 import com.neighborhero.neighborhero.ui.components.GlassEmptyState
@@ -40,16 +43,140 @@ fun ChatScreen(
     onSendMessage: (String) -> Unit,
     onBackClick: () -> Unit,
     recipientName: String? = null,
-    isSending: Boolean = false
+    isSending: Boolean = false,
+    isInboxMode: Boolean = false,
+    conversations: List<ChatConversation> = emptyList(),
+    isLoadingConversations: Boolean = false,
+    sendError: String? = null,
+    onConversationClick: (ChatConversation) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
-    val displayTitle = if (!recipientName.isNullOrBlank()) recipientName else "Neighbor Chat"
+    val displayTitle = if (isInboxMode) {
+        "Messages"
+    } else if (!recipientName.isNullOrBlank()) {
+        recipientName
+    } else {
+        "Neighbor Chat"
+    }
 
     WaterScreenBackground {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = { GlassTopBar(title = displayTitle, onBackClick = onBackClick) }
         ) { innerPadding ->
+            if (isInboxMode) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    if (isLoadingConversations && conversations.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = GlassTheme.accent)
+                        }
+                    } else if (conversations.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            GlassEmptyState(
+                                icon = Icons.Default.ChatBubble,
+                                title = "No Conversations Yet",
+                                subtitle = "Start a conversation with a helper or requester from any active request."
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(conversations, key = { it.id }) { conv ->
+                                GlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onConversationClick(conv) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    alpha = 0.90f
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(GlassTheme.accent.copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val initials = conv.partnerName
+                                                .split(" ")
+                                                .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                                                .take(2)
+                                                .joinToString("")
+                                                .ifBlank { "NH" }
+                                            Text(
+                                                text = initials,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = GlassTheme.accent
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = conv.partnerName,
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = GlassTheme.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (conv.lastMessageTime.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(
+                                                        text = conv.lastMessageTime,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                        color = GlassTheme.textMuted
+                                                    )
+                                                }
+                                            }
+                                            if (conv.lastMessage.isNotBlank()) {
+                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Text(
+                                                    text = conv.lastMessage,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                                    color = GlassTheme.textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronRight,
+                                            contentDescription = "Open conversation",
+                                            tint = GlassTheme.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -251,6 +378,15 @@ fun ChatScreen(
                     }
                 }
 
+                if (!sendError.isNullOrBlank()) {
+                    Text(
+                        text = sendError,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
                 // Message Input Bar
                 Row(
                     modifier = Modifier
@@ -307,6 +443,7 @@ fun ChatScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

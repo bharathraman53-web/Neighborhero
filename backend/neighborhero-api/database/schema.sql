@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS users (
     is_verified TINYINT(1) NOT NULL DEFAULT 1,
     points INT NOT NULL DEFAULT 0,
     completed_tasks_count INT NOT NULL DEFAULT 0,
+    sos_completed_count INT NOT NULL DEFAULT 0,
+    sos_bonus_points_earned INT NOT NULL DEFAULT 0,
     rating DECIMAL(3, 2) NOT NULL DEFAULT 5.00,
     latitude DECIMAL(10, 7) NULL,
     longitude DECIMAL(10, 7) NULL,
@@ -219,10 +221,13 @@ CREATE TABLE IF NOT EXISTS community_points_ledger (
     id VARCHAR(64) NOT NULL PRIMARY KEY,
     user_id VARCHAR(64) NOT NULL,
     request_id VARCHAR(64) NULL,
+    sos_id VARCHAR(64) NULL,
     points INT NOT NULL,
+    reward_type VARCHAR(32) NOT NULL DEFAULT 'TASK_COMPLETION',
     reason VARCHAR(255) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_user_request_reason (user_id, request_id, reason),
+    UNIQUE KEY uq_ledger_sos_reward (sos_id, reward_type),
     INDEX idx_ledger_user (user_id),
     CONSTRAINT fk_ledger_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT fk_ledger_request FOREIGN KEY (request_id) REFERENCES help_requests(id) ON DELETE SET NULL
@@ -324,6 +329,104 @@ CREATE TABLE IF NOT EXISTS password_resets (
     INDEX idx_pwd_resets_token (reset_token),
     CONSTRAINT fk_pwd_resets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 16. USER DEVICE TOKENS TABLE (FCM Push Notifications)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS user_device_tokens (
+    id VARCHAR(64) NOT NULL PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    fcm_token VARCHAR(255) NOT NULL,
+    device_type VARCHAR(32) NOT NULL DEFAULT 'android',
+    device_name VARCHAR(128) NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    last_seen_at TIMESTAMP NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_user_fcm (user_id, fcm_token),
+    INDEX idx_user_tokens (user_id),
+    INDEX idx_user_tokens_active (user_id, is_active),
+    CONSTRAINT fk_user_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 17. EMERGENCIES TABLE (SOS Alerts & Lifecycle)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS emergencies (
+    id VARCHAR(64) NOT NULL PRIMARY KEY,
+    requester_id VARCHAR(64) NOT NULL,
+    description TEXT NOT NULL,
+    latitude DECIMAL(10, 7) NOT NULL,
+    longitude DECIMAL(10, 7) NOT NULL,
+    address VARCHAR(255) NULL,
+    status ENUM(
+        'ACTIVE',
+        'RESPONDING',
+        'ON_THE_WAY',
+        'ARRIVED',
+        'HELP_COMPLETED_PENDING_CONFIRMATION',
+        'COMPLETED',
+        'RESOLVED',
+        'CANCELLED',
+        'REPORTED',
+        'EXPIRED'
+    ) NOT NULL DEFAULT 'ACTIVE',
+    responding_helper_id VARCHAR(64) NULL,
+    responding_at TIMESTAMP NULL,
+    on_the_way_at TIMESTAMP NULL,
+    arrived_at TIMESTAMP NULL,
+    helper_completed_at TIMESTAMP NULL,
+    requester_confirmed_at TIMESTAMP NULL,
+    resolved_at TIMESTAMP NULL,
+    cancelled_at TIMESTAMP NULL,
+    expired_at TIMESTAMP NULL,
+    problem_reason TEXT NULL,
+    reported_at TIMESTAMP NULL,
+    notified_helpers_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_emergencies_status (status),
+    INDEX idx_emergencies_requester (requester_id),
+    INDEX idx_emergencies_helper (responding_helper_id),
+    INDEX idx_emergencies_created (created_at DESC),
+    CONSTRAINT fk_emergencies_requester FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_emergencies_helper FOREIGN KEY (responding_helper_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 18. EMERGENCY RESPONSES TABLE (Audit Trail)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS emergency_responses (
+    id VARCHAR(64) NOT NULL PRIMARY KEY,
+    emergency_id VARCHAR(64) NOT NULL,
+    helper_id VARCHAR(64) NOT NULL,
+    action VARCHAR(48) NOT NULL,
+    notes TEXT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_resp_emergency (emergency_id),
+    INDEX idx_resp_helper (helper_id),
+    CONSTRAINT fk_resp_emergency FOREIGN KEY (emergency_id) REFERENCES emergencies(id) ON DELETE CASCADE,
+    CONSTRAINT fk_resp_helper FOREIGN KEY (helper_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 19. SOS LIVE LOCATIONS TABLE (Real-Time Helper Location Tracking)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sos_live_locations (
+    emergency_id VARCHAR(64) NOT NULL PRIMARY KEY,
+    helper_id VARCHAR(64) NOT NULL,
+    latitude DECIMAL(10, 7) NOT NULL,
+    longitude DECIMAL(10, 7) NOT NULL,
+    heading DECIMAL(6, 2) NULL,
+    accuracy DECIMAL(6, 2) NULL,
+    speed DECIMAL(6, 2) NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_sos_ll_helper (helper_id),
+    CONSTRAINT fk_sos_ll_emergency FOREIGN KEY (emergency_id) REFERENCES emergencies(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sos_ll_helper FOREIGN KEY (helper_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 
 

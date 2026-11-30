@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -213,15 +212,6 @@ fun HelperProfileScreen(
                                     ),
                                     color = Color.White
                                 )
-                                if (helper.isVerified) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Icon(
-                                        Icons.Default.Verified,
-                                        contentDescription = "Verified Helper",
-                                        tint = Color(0xFF38BDF8),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {

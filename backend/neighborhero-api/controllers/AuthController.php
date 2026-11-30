@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace NeighborHero\Controllers;
 
 use NeighborHero\Middleware\AuthMiddleware;
+use NeighborHero\Repositories\DeviceTokenRepository;
 use NeighborHero\Repositories\UserRepository;
 use NeighborHero\Services\AuthService;
 use NeighborHero\Services\Database;
@@ -12,11 +13,13 @@ use NeighborHero\Validators\Validator;
 
 class AuthController {
     private UserRepository $userRepository;
+    private DeviceTokenRepository $deviceTokenRepository;
     private AuthService $authService;
 
     public function __construct() {
         $pdo = Database::getConnection();
         $this->userRepository = new UserRepository($pdo);
+        $this->deviceTokenRepository = new DeviceTokenRepository($pdo);
         $this->authService = new AuthService($pdo);
     }
 
@@ -154,9 +157,26 @@ class AuthController {
     public function logout(): void {
         $headers = getallheaders();
         $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+        $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+
+        $fcmToken = !empty($input['fcm_token']) ? trim((string)$input['fcm_token']) : null;
+        $deviceName = !empty($input['device_name']) ? trim((string)$input['device_name']) : null;
 
         if (preg_match('/Bearer\s+(\S+)/i', $authHeader, $matches)) {
-            $this->authService->revokeToken($matches[1]);
+            $bearerToken = $matches[1];
+            $authenticatedUser = $this->authService->authenticateToken($bearerToken);
+            if ($authenticatedUser && ($fcmToken !== null || $deviceName !== null)) {
+                try {
+                    $this->deviceTokenRepository->deactivateDeviceToken(
+                        (string)$authenticatedUser['id'],
+                        $fcmToken,
+                        $deviceName
+                    );
+                } catch (\Throwable $e) {
+                    error_log("[AuthController] Failed to deactivate device FCM token on logout: " . $e->getMessage());
+                }
+            }
+            $this->authService->revokeToken($bearerToken);
         }
 
         Response::success(null, 'Logged out successfully');
@@ -251,7 +271,11 @@ class AuthController {
     }
 
     public function getUserProfile(string $id): void {
-        $user = $this->userRepository->findById($id);
+        $currentUser = AuthMiddleware::authenticate(true);
+        $isSelf = ($currentUser['id'] === $id);
+        $user = $isSelf
+            ? $this->userRepository->findById($id)
+            : $this->userRepository->findPublicById($id);
         if (!$user) {
             Response::notFound("User '{$id}' not found.");
             return;
@@ -353,15 +377,27 @@ class AuthController {
             ':expires_at' => $expiresAt,
         ]);
 
-        // Audit log in server output
-        error_log("[NeighborHero Password Reset] OTP generated for user {$user['id']} ($identifier): $otp (Expires at $expiresAt)");
+        $appConfig = require __DIR__ . '/../config/app.php';
+        $isDev = in_array($appConfig['env'] ?? 'production', ['development', 'local', 'testing'], true);
 
-        // Include debug_otp in development/college project mode so verification can be tested and demonstrated
-        Response::success([
+        if ($isDev) {
+            error_log("[NeighborHero Password Reset] OTP generated for user {$user['id']} ($identifier), expires at $expiresAt");
+        }
+
+        $payload = [
             'identifier' => $identifier,
-            'debug_otp' => $otp,
             'expires_in_minutes' => 10,
-        ], $genericMessage);
+        ];
+
+        // Normal password-reset API responses never include debug_otp.
+        // Only expose debug_otp when explicitly enabled in local development via env + header.
+        $headers = function_exists('getallheaders') ? getallheaders() : [];
+        $devOtpHeader = $headers['X-NeighborHero-Dev-Otp'] ?? $headers['x-neighborhero-dev-otp'] ?? '';
+        if (!empty($appConfig['allow_dev_otp']) && $devOtpHeader === '1') {
+            $payload['debug_otp'] = $otp;
+        }
+
+        Response::success($payload, $genericMessage);
     }
 
     /**

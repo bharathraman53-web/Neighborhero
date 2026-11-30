@@ -12,3 +12,13 @@ data class ChatMessage(
     val attachmentCode: String? = null,
     val attachmentTitle: String? = null
 )
+
+data class ChatConversation(
+    val id: String,
+    val requestId: String? = null,
+    val partnerId: String,
+    val partnerName: String,
+    val partnerAvatar: String? = null,
+    val lastMessage: String = "",
+    val lastMessageTime: String = ""
+)

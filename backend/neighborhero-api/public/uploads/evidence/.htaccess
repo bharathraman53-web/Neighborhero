@@ -1,8 +1,12 @@
-# Allow static image retrieval while blocking script execution
-<FilesMatch "\.(php|phtml|php3|php4|php5|php7|phps|cgi|pl|exe|sh)$">
+# Deny all direct web access to completion evidence photos.
+# Evidence photos must only be served via /api/tasks/{id}/evidence/photo with participant authorization.
+<IfModule authz_core_module>
+    Require all denied
+</IfModule>
+<IfModule !authz_core_module>
     Order Deny,Allow
     Deny from all
-</FilesMatch>
+</IfModule>
 <IfModule mod_php7.c>
     php_flag engine off
 </IfModule>

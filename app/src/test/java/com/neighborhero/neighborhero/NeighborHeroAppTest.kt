@@ -14,6 +14,7 @@ import com.neighborhero.neighborhero.nlp.NlpClassifier
 import com.neighborhero.neighborhero.viewmodel.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -35,6 +36,19 @@ class NeighborHeroAppTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        val offlineService = java.lang.reflect.Proxy.newProxyInstance(
+            com.neighborhero.neighborhero.data.network.NeighborHeroApiService::class.java.classLoader,
+            arrayOf(com.neighborhero.neighborhero.data.network.NeighborHeroApiService::class.java)
+        ) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "OfflineTestNeighborHeroApiService"
+                else -> throw IllegalStateException("Network disabled in unit tests")
+            }
+        } as com.neighborhero.neighborhero.data.network.NeighborHeroApiService
+        com.neighborhero.neighborhero.data.network.NetworkClient.setTestService(offlineService)
+        com.neighborhero.neighborhero.data.network.SessionManager.resetForTesting()
         com.neighborhero.neighborhero.data.network.SessionManager.getInstance().clearSession()
         userRepository = UserRepository(seedForTests = true)
         helpRequestRepository = HelpRequestRepository(seedForTests = true)
@@ -46,6 +60,8 @@ class NeighborHeroAppTest {
 
     @After
     fun tearDown() {
+        com.neighborhero.neighborhero.data.network.NetworkClient.setTestService(null)
+        com.neighborhero.neighborhero.data.network.SessionManager.resetForTesting()
         Dispatchers.resetMain()
     }
 
@@ -305,9 +321,15 @@ class NeighborHeroAppTest {
         assertTrue(taskVm.taskSubmitted.value)
         assertEquals(RequestStatus.PENDING_VERIFICATION, helpRequestRepository.getRequestById(targetTaskId)?.status)
 
+        val initialPoints = userRepository.currentUser.value.points
+        val initialTasksDone = userRepository.currentUser.value.completedTasksCount
+
         taskVm.verifyCompletion(targetTaskId, rating = 5, feedback = "Great job!")
         assertTrue(taskVm.taskVerified.value)
         assertEquals(RequestStatus.COMPLETED, helpRequestRepository.getRequestById(targetTaskId)?.status)
+        // Requester verifying completion must NOT earn points locally
+        assertEquals(initialPoints, userRepository.currentUser.value.points)
+        assertEquals(initialTasksDone, userRepository.currentUser.value.completedTasksCount)
     }
 
     // --- Phone Validation & De-duplication Tests ---
@@ -1084,5 +1106,353 @@ class NeighborHeroAppTest {
         val openOnly = allRequests.filter { it.status == RequestStatus.OPEN }
         assertEquals(1, openOnly.size)
         assertEquals("req_open_1", openOnly.first().id)
+    }
+
+    // --- Targeted Request Tests ---
+    @Test
+    fun testTargetedRequest_creationHasOpenStatusAndTargetHelperId() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        val createdId = vm.createRequest(
+            title = "Help with moving boxes",
+            category = "Repairs",
+            description = "Need a strong neighbor to help move 4 boxes",
+            time = "Tomorrow 2pm",
+            location = "Oakridge Avenue",
+            targetHelperId = "helper_rohan_123",
+            targetHelperName = "Rohan Sharma"
+        )
+
+        val req = vm.getRequest(createdId)
+        assertNotNull(req)
+        assertEquals(RequestStatus.OPEN, req!!.status)
+        assertEquals("helper_rohan_123", req.targetHelperId)
+        assertEquals("Rohan Sharma", req.targetHelperName)
+        assertNull(req.assignedHelperId)
+    }
+
+    @Test
+    fun testTargetedRequest_targetExistingRequestUpdatesTargetHelper() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        val createdId = vm.createRequest(
+            title = "Algebra tutoring",
+            category = "Books",
+            description = "Need 1 hr math tutoring",
+            time = "Today 4pm",
+            location = "Maplewood"
+        )
+
+        var targetedDone = false
+        vm.targetExistingRequest(createdId, "helper_rohan_123", "Rohan Sharma") { success, updated, _ ->
+            targetedDone = true
+            assertTrue(success)
+            assertNotNull(updated)
+            assertEquals("helper_rohan_123", updated!!.targetHelperId)
+        }
+        assertTrue(targetedDone)
+    }
+
+    @Test
+    fun testTargetedRequest_helperDeclineTransitionsToDeclinedStatus() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        val createdId = vm.createRequest(
+            title = "Grocery run",
+            category = "Groceries",
+            description = "Emergency groceries needed",
+            time = "Today 5pm",
+            location = "Maplewood",
+            targetHelperId = "helper_rohan_123",
+            targetHelperName = "Rohan Sharma"
+        )
+
+        var declineDone = false
+        vm.declineRequest(createdId) { success, _ ->
+            declineDone = true
+            assertTrue(success)
+        }
+        assertTrue(declineDone)
+
+        val req = vm.getRequest(createdId)
+        assertNotNull(req)
+        assertEquals(RequestStatus.DECLINED, req!!.status)
+    }
+
+    @Test
+    fun testTargetedRequest_helperAcceptTransitionsToInProgress() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        val createdId = vm.createRequest(
+            title = "Pet sitting",
+            category = "Pet Help",
+            description = "Walk dog for 20 mins",
+            time = "Today 6pm",
+            location = "Maplewood",
+            targetHelperId = "helper_rohan_123",
+            targetHelperName = "Rohan Sharma"
+        )
+
+        var acceptDone = false
+        vm.acceptRequest(createdId, "Rohan Sharma") { success, _ ->
+            acceptDone = true
+            assertTrue(success)
+        }
+        assertTrue(acceptDone)
+
+        val req = vm.getRequest(createdId)
+        assertNotNull(req)
+        assertEquals(RequestStatus.IN_PROGRESS, req!!.status)
+    }
+
+    @Test
+    fun testCommunityRequest_creationHasNullTargetHelperAndOpenStatus() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        val createdId = vm.createRequest(
+            title = "Community Park Clean Up",
+            category = "Other",
+            description = "Need community volunteers for 1 hour park cleanup",
+            time = "Tomorrow 9am",
+            location = "Maplewood Park",
+            targetHelperId = null,
+            targetHelperName = null
+        )
+
+        val req = vm.getRequest(createdId)
+        assertNotNull(req)
+        assertNull(req!!.targetHelperId)
+        assertNull(req.targetHelperName)
+        assertEquals(RequestStatus.OPEN, req.status)
+        assertNull(req.assignedHelperId)
+    }
+
+    @Test
+    fun testCommunityRequest_canBeAcceptedByAnyHelper() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        val createdId = vm.createRequest(
+            title = "Help carry groceries",
+            category = "Groceries",
+            description = "Community request for groceries carrying",
+            time = "Today 3pm",
+            location = "Maplewood Ave",
+            targetHelperId = null,
+            targetHelperName = null
+        )
+
+        var accepted = false
+        vm.acceptRequest(createdId, "Community Volunteer") { success, _ ->
+            accepted = true
+            assertTrue(success)
+        }
+        assertTrue(accepted)
+
+        val req = vm.getRequest(createdId)
+        assertNotNull(req)
+        assertEquals(RequestStatus.IN_PROGRESS, req!!.status)
+        assertNotNull(req.assignedHelperName)
+    }
+
+    @Test
+    fun testPrivateVsCommunity_discrimination() {
+        val communityReq = com.neighborhero.neighborhero.data.model.HelpRequest(
+            id = "req_comm_1",
+            title = "Community Help",
+            category = "Groceries",
+            description = "Broadcast to community",
+            requesterName = "Requester",
+            requesterRating = 5.0f,
+            requesterTaskCount = 3,
+            location = "Town Center",
+            distance = "0.3 mi",
+            requestedTime = "Today",
+            targetHelperId = null,
+            targetHelperName = null
+        )
+
+        val privateReq = communityReq.copy(
+            id = "req_priv_1",
+            targetHelperId = "helper_999",
+            targetHelperName = "Dr. Jane"
+        )
+
+        assertNull(communityReq.targetHelperId)
+        assertNotNull(privateReq.targetHelperId)
+        assertEquals("helper_999", privateReq.targetHelperId)
+        assertEquals("Dr. Jane", privateReq.targetHelperName)
+    }
+
+    @Test
+    fun testFindRecommendedHelper_workflowEndToEnd() = runBlocking {
+        val reqVm = HelpRequestViewModel(helpRequestRepository)
+        val helperVm = HelperViewModel(helperRepository)
+
+        // 1. Requester taps 'Find a Recommended Helper' -> creates request with targetHelperId = null
+        var requestCreated: HelpRequest? = null
+        val createdId = reqVm.createRequest(
+            title = "Help Fix Bike Tire",
+            category = "Repairs",
+            description = "Flat back tire on mountain bike needs patch or replacement.",
+            time = "Today 5:00 PM",
+            location = "Maplewood Park",
+            targetHelperId = null,
+            targetHelperName = null,
+            onDone = { success, created, _ ->
+                if (success) {
+                    requestCreated = created
+                }
+            }
+        )
+
+        assertNotNull(requestCreated)
+        assertEquals(createdId, requestCreated!!.id)
+        assertNull(requestCreated!!.targetHelperId)
+        assertNull(requestCreated!!.assignedHelperId)
+        assertEquals(RequestStatus.OPEN, requestCreated!!.status)
+
+        // 2. Load recommendations for this specific request
+        helperRepository.fetchRecommendationsForRequest(createdId)
+        val recommended = helperRepository.recommendedHelpers.value
+        assertTrue("Recommendations should not be empty", recommended.isNotEmpty())
+
+        // 3. Requester selects a helper from recommendations (e.g. first recommended helper)
+        val selectedHelper = recommended.first()
+        var targetSuccess = false
+        reqVm.targetExistingRequest(createdId, selectedHelper.id, selectedHelper.name) { success, updated, _ ->
+            targetSuccess = success
+            assertNotNull(updated)
+            assertEquals(selectedHelper.id, updated!!.targetHelperId)
+        }
+        assertTrue("Targeting helper must succeed", targetSuccess)
+
+        // 4. Verify request is now privately targeted
+        val finalReq = reqVm.getRequest(createdId)
+        assertNotNull(finalReq)
+        assertEquals(selectedHelper.id, finalReq!!.targetHelperId)
+        assertEquals(selectedHelper.name, finalReq.targetHelperName)
+        assertEquals(RequestStatus.OPEN, finalReq.status)
+    }
+
+    @Test
+    fun testHelpRequestViewModel_getRequestDoesNotFallbackToUnrelatedRequest() {
+        val vm = HelpRequestViewModel(helpRequestRepository)
+        assertNull(vm.getRequest(null))
+        assertNull(vm.getRequest(""))
+        assertNull(vm.getRequest("default_focus_task"))
+        assertNull(vm.getRequest("ref_groceries_1"))
+    }
+
+    @Test
+    fun testApiConfig_normalizeInputToBaseUrlHandlesLanHotspotAndPort() {
+        assertEquals(
+            "http://192.168.1.42/neighborhero-api/public/api/",
+            com.neighborhero.neighborhero.data.network.ApiConfig.normalizeInputToBaseUrl("192.168.1.42")
+        )
+        assertEquals(
+            "http://172.20.10.4:8080/neighborhero-api/public/api/",
+            com.neighborhero.neighborhero.data.network.ApiConfig.normalizeInputToBaseUrl("172.20.10.4:8080")
+        )
+        assertEquals(
+            "http://10.0.2.2/neighborhero-api/public/api/",
+            com.neighborhero.neighborhero.data.network.ApiConfig.normalizeInputToBaseUrl("http://10.0.2.2/neighborhero-api/public/api")
+        )
+    }
+
+    @Test
+    fun testHelpRequest_participantPhonesMappedAndDistinct() {
+        val req = HelpRequest(
+            id = "req_phone_check",
+            title = "Pharmacy Pickup",
+            category = "Errands",
+            description = "Pick up prescription",
+            requesterName = "Martha W.",
+            requesterRating = 4.9f,
+            requesterTaskCount = 12,
+            location = "Maplewood",
+            distance = "0.4 mi",
+            requestedTime = "Today 3 PM",
+            status = RequestStatus.IN_PROGRESS,
+            requesterId = "usr_req",
+            requesterPhone = "9876501111",
+            assignedHelperId = "usr_hlp",
+            assignedHelperName = "Vikram Roy",
+            assignedHelperPhone = "9876502222"
+        )
+        assertEquals("9876501111", req.requesterPhone)
+        assertEquals("9876502222", req.assignedHelperPhone)
+    }
+
+    @Test
+    fun testTaskViewModel_fetchTaskHistoryIsolatesUser() = runBlocking {
+        helpRequestRepository.addRequest(
+            HelpRequest(
+                id = "hist_user1_comp",
+                title = "My Completed Task",
+                category = "Groceries",
+                description = "Delivered",
+                requesterName = "Eleanor Vance",
+                requesterRating = 5.0f,
+                requesterTaskCount = 5,
+                location = "Maplewood",
+                distance = "0.2 mi",
+                requestedTime = "Nov 20",
+                status = RequestStatus.COMPLETED,
+                requesterId = "user_1"
+            )
+        )
+        helpRequestRepository.addRequest(
+            HelpRequest(
+                id = "hist_user1_canc",
+                title = "My Cancelled Task",
+                category = "Repairs",
+                description = "Cancelled",
+                requesterName = "Eleanor Vance",
+                requesterRating = 5.0f,
+                requesterTaskCount = 5,
+                location = "Maplewood",
+                distance = "0.2 mi",
+                requestedTime = "Nov 21",
+                status = RequestStatus.CANCELLED,
+                requesterId = "user_1"
+            )
+        )
+        helpRequestRepository.addRequest(
+            HelpRequest(
+                id = "hist_other_comp",
+                title = "Other Neighbor Completed Task",
+                category = "Errands",
+                description = "Not mine",
+                requesterName = "Someone Else",
+                requesterRating = 4.8f,
+                requesterTaskCount = 3,
+                location = "Oakridge",
+                distance = "1.0 mi",
+                requestedTime = "Nov 22",
+                status = RequestStatus.COMPLETED,
+                requesterId = "user_999"
+            )
+        )
+
+        val taskVm = TaskViewModel(helpRequestRepository, userRepository)
+        taskVm.fetchTaskHistory("user_1")
+        val historyTitles = taskVm.taskHistory.value.map { it.title }
+        assertTrue(historyTitles.contains("My Completed Task"))
+        assertTrue(historyTitles.contains("My Cancelled Task"))
+        assertFalse(historyTitles.contains("Other Neighbor Completed Task"))
+
+        helpRequestRepository.clearHistory()
+        assertTrue(taskVm.taskHistory.value.isEmpty())
+    }
+
+    @Test
+    fun testChatViewModel_openByConversationIdScopesAndClears() {
+        val chatVm = ChatViewModel(chatRepository)
+        assertTrue(chatVm.messages.value.isNotEmpty())
+
+        chatVm.openConversation(conversationId = "conv_notif_42", recipientId = null, partnerName = "Alex Hero")
+        assertEquals("conv_notif_42", chatVm.activeConversationId.value)
+        assertNull(chatVm.activeRecipientId.value)
+        assertEquals("Alex Hero", chatVm.recipientName.value)
+        // Switching to a new conversation must clear old messages
+        assertTrue(chatVm.messages.value.isEmpty())
+
+        chatVm.clearSession()
+        assertNull(chatVm.activeConversationId.value)
+        assertEquals("Neighbor Chat", chatVm.recipientName.value)
     }
 }

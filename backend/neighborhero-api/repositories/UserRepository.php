@@ -16,7 +16,9 @@ class UserRepository {
         $stmt = $this->pdo->prepare(
             "SELECT id, full_name, email, phone, role, neighborhood, bio, avatar_url,
                     latitude, longitude,
-                    is_verified, points, completed_tasks_count, rating, created_at, updated_at
+                    is_verified, points, completed_tasks_count,
+                    sos_completed_count, sos_bonus_points_earned,
+                    rating, created_at, updated_at
              FROM users WHERE id = :id LIMIT 1"
         );
         $stmt->execute([':id' => $id]);
@@ -27,9 +29,37 @@ class UserRepository {
         $user['is_verified'] = (bool)$user['is_verified'];
         $user['points'] = (int)$user['points'];
         $user['completed_tasks_count'] = (int)$user['completed_tasks_count'];
+        $user['sos_completed_count'] = (int)($user['sos_completed_count'] ?? 0);
+        $user['sos_bonus_points_earned'] = (int)($user['sos_bonus_points_earned'] ?? 0);
         $user['rating'] = (float)$user['rating'];
         $user['latitude'] = $user['latitude'] !== null ? (float)$user['latitude'] : null;
         $user['longitude'] = $user['longitude'] !== null ? (float)$user['longitude'] : null;
+        $user['role'] = $user['role'] ?? (!empty($user['skills']) ? 'helper' : 'requester');
+        return $user;
+    }
+
+    /**
+     * Public-safe user profile excluding private PII (email, phone, exact coordinates).
+     */
+    public function findPublicById(string $id): ?array {
+        $stmt = $this->pdo->prepare(
+            "SELECT id, full_name, role, neighborhood, bio, avatar_url,
+                    is_verified, points, completed_tasks_count,
+                    sos_completed_count, sos_bonus_points_earned,
+                    rating, created_at
+             FROM users WHERE id = :id LIMIT 1"
+        );
+        $stmt->execute([':id' => $id]);
+        $user = $stmt->fetch();
+        if (!$user) return null;
+
+        $user['skills'] = $this->getSkills($id);
+        $user['is_verified'] = (bool)$user['is_verified'];
+        $user['points'] = (int)$user['points'];
+        $user['completed_tasks_count'] = (int)$user['completed_tasks_count'];
+        $user['sos_completed_count'] = (int)($user['sos_completed_count'] ?? 0);
+        $user['sos_bonus_points_earned'] = (int)($user['sos_bonus_points_earned'] ?? 0);
+        $user['rating'] = (float)$user['rating'];
         $user['role'] = $user['role'] ?? (!empty($user['skills']) ? 'helper' : 'requester');
         return $user;
     }
@@ -216,33 +246,102 @@ class UserRepository {
         return $helpers;
     }
 
-    public function addPoints(string $userId, int $points, ?string $requestId, string $reason): bool {
-        // Prevent duplicate points for the same request and reason via ledger
+    /**
+     * Award task-completion points to a helper (normal task only).
+     * Idempotent via UNIQUE KEY on (user_id, request_id, reason) across MySQL and SQLite.
+     * Also increments completed_tasks_count.
+     */
+    public function addPoints(string $userId, int $points, ?string $requestId, string $reason, string $rewardType = 'TASK_COMPLETION'): bool {
         $ledgerStmt = $this->pdo->prepare(
-            "INSERT INTO community_points_ledger (id, user_id, request_id, points, reason)
-             VALUES (:id, :user_id, :request_id, :points, :reason)"
+            "INSERT INTO community_points_ledger (id, user_id, request_id, points, reward_type, reason)
+             VALUES (:id, :user_id, :request_id, :points, :reward_type, :reason)"
         );
         try {
             $ledgerStmt->execute([
-                ':id' => 'led_' . bin2hex(random_bytes(12)),
-                ':user_id' => $userId,
-                ':request_id' => $requestId,
-                ':points' => $points,
-                ':reason' => $reason,
+                ':id'          => 'led_' . bin2hex(random_bytes(12)),
+                ':user_id'     => $userId,
+                ':request_id'  => $requestId,
+                ':points'      => $points,
+                ':reward_type' => $rewardType,
+                ':reason'      => $reason,
             ]);
-        } catch (\Exception $e) {
-            // Duplicate points prevented
+        } catch (\Throwable $e) {
+            // Duplicate points prevented by UNIQUE constraint
             return false;
         }
 
-        // Update user totals
         $uStmt = $this->pdo->prepare(
-            "UPDATE users SET points = points + :pts, completed_tasks_count = completed_tasks_count + 1 WHERE id = :id"
+            "UPDATE users SET
+                points = points + :pts,
+                completed_tasks_count = completed_tasks_count + 1
+             WHERE id = :id"
+        );
+        return $uStmt->execute([':pts' => $points, ':id' => $userId]);
+    }
+
+    /**
+     * Award SOS completion reward to the helper.
+     * Awards 150 base ('SOS_COMPLETION') + 100 SOS bonus ('SOS_BONUS') = 250 total points.
+     * Idempotent via UNIQUE KEY on (sos_id, reward_type). Increments sos_completed_count.
+     * Requester receives ZERO points from this method.
+     *
+     * @param string $helperId    The helper user ID
+     * @param string $emergencyId The SOS emergency ID
+     * @return bool true if points were actually awarded (first call), false if duplicate
+     */
+    public function addSosReward(string $helperId, string $emergencyId): bool {
+        $baseInserted = false;
+        try {
+            $baseStmt = $this->pdo->prepare(
+                "INSERT INTO community_points_ledger (id, user_id, request_id, sos_id, points, reward_type, reason)
+                 VALUES (:id, :user_id, NULL, :sos_id, 150, 'SOS_COMPLETION', 'SOS base completion award')"
+            );
+            $baseStmt->execute([
+                ':id'      => 'led_' . bin2hex(random_bytes(12)),
+                ':user_id' => $helperId,
+                ':sos_id'  => $emergencyId,
+            ]);
+            $baseInserted = $baseStmt->rowCount() > 0;
+        } catch (\Throwable $e) {
+            $baseInserted = false;
+        }
+
+        $bonusInserted = false;
+        try {
+            $bonusStmt = $this->pdo->prepare(
+                "INSERT INTO community_points_ledger (id, user_id, request_id, sos_id, points, reward_type, reason)
+                 VALUES (:id, :user_id, NULL, :sos_id, 100, 'SOS_BONUS', 'SOS emergency bonus award')"
+            );
+            $bonusStmt->execute([
+                ':id'      => 'led_' . bin2hex(random_bytes(12)),
+                ':user_id' => $helperId,
+                ':sos_id'  => $emergencyId,
+            ]);
+            $bonusInserted = $bonusStmt->rowCount() > 0;
+        } catch (\Throwable $e) {
+            $bonusInserted = false;
+        }
+
+        if (!$baseInserted && !$bonusInserted) {
+            return false;
+        }
+
+        $addPoints = ($baseInserted ? 150 : 0) + ($bonusInserted ? 100 : 0);
+
+        $uStmt = $this->pdo->prepare(
+            "UPDATE users SET
+                points = points + :pts,
+                sos_completed_count = sos_completed_count + :sos_inc,
+                sos_bonus_points_earned = sos_bonus_points_earned + :bonus_inc
+             WHERE id = :id"
         );
         return $uStmt->execute([
-            ':pts' => $points,
-            ':id' => $userId,
+            ':pts'       => $addPoints,
+            ':sos_inc'   => $baseInserted ? 1 : 0,
+            ':bonus_inc' => $bonusInserted ? 100 : 0,
+            ':id'        => $helperId,
         ]);
     }
 }
+
 

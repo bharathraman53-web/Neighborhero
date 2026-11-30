@@ -41,8 +41,7 @@ class ChatController {
             $messages = $this->chatRepository->getMessages($user['id'], $convId, $recipientId, $sinceId, $limit);
             Response::success($messages);
         } catch (Throwable $e) {
-            $code = ($e->getCode() >= 400 && $e->getCode() <= 499) ? (int)$e->getCode() : 400;
-            Response::error($e->getMessage(), $code);
+            $this->respondFromException($e, 'Unable to load messages.');
         }
     }
 
@@ -69,8 +68,22 @@ class ChatController {
             );
             Response::success($msg, 'Message sent', 201);
         } catch (Throwable $e) {
-            $code = ($e->getCode() >= 400 && $e->getCode() <= 499) ? (int)$e->getCode() : 400;
+            $this->respondFromException($e, 'Unable to send message.');
+        }
+    }
+
+    private function respondFromException(Throwable $e, string $fallbackMessage): void {
+        $code = (int)$e->getCode();
+        $isSafeClientError = ($code >= 400 && $code < 500)
+            && !($e instanceof \PDOException)
+            && !($e instanceof \ErrorException)
+            && !($e instanceof \Error);
+
+        if ($isSafeClientError) {
             Response::error($e->getMessage(), $code);
         }
+
+        error_log("[ChatController] Internal error: " . $e->getMessage());
+        Response::error($fallbackMessage, ($code >= 500 && $code <= 599) ? $code : 500);
     }
 }

@@ -24,3 +24,13 @@ data class ChatMessageDto(
     @SerializedName("attachment_code") val attachmentCode: String? = null,
     @SerializedName("attachment_title") val attachmentTitle: String? = null
 )
+
+data class ChatConversationDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("request_id") val requestId: String? = null,
+    @SerializedName("partner_id") val partnerId: String,
+    @SerializedName("partner_name") val partnerName: String,
+    @SerializedName("partner_avatar") val partnerAvatar: String? = null,
+    @SerializedName("last_message") val lastMessage: String = "",
+    @SerializedName("last_message_time") val lastMessageTime: String = ""
+)

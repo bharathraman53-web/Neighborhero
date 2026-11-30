@@ -2,6 +2,7 @@ package com.neighborhero.neighborhero.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.neighborhero.neighborhero.data.model.ChatConversation
 import com.neighborhero.neighborhero.data.model.ChatMessage
 import com.neighborhero.neighborhero.data.repository.ChatRepository
 import com.neighborhero.neighborhero.data.repository.RepositoryProvider
@@ -19,6 +20,9 @@ class ChatViewModel(
     val messages: StateFlow<List<ChatMessage>> = repository.messages
     val activeConversationId: StateFlow<String?> = repository.activeConversationId
     val activeRecipientId: StateFlow<String?> = repository.activeRecipientId
+    val conversations: StateFlow<List<ChatConversation>> = repository.conversations
+    val isLoadingConversations: StateFlow<Boolean> = repository.isLoadingConversations
+    val sendError: StateFlow<String?> = repository.sendError
 
     private val _recipientName = MutableStateFlow<String?>("Neighbor Chat")
     val recipientName: StateFlow<String?> = _recipientName.asStateFlow()
@@ -27,6 +31,12 @@ class ChatViewModel(
     val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
 
     private var pollingJob: Job? = null
+
+    fun fetchConversations() {
+        viewModelScope.launch {
+            repository.fetchConversations()
+        }
+    }
 
     /**
      * Scopes chat to a specific conversation or recipient.
@@ -37,9 +47,30 @@ class ChatViewModel(
         recipientId: String? = null,
         partnerName: String? = null
     ) {
-        _recipientName.value = partnerName ?: "Neighbor Chat"
-        repository.setActiveConversation(conversationId, recipientId)
-        startPolling(conversationId, recipientId)
+        val knownConv = if (!conversationId.isNullOrBlank()) {
+            conversations.value.firstOrNull { it.id == conversationId }
+        } else if (!recipientId.isNullOrBlank()) {
+            conversations.value.firstOrNull { it.partnerId == recipientId }
+        } else null
+
+        val resolvedName = partnerName?.takeIf { it.isNotBlank() }
+            ?: knownConv?.partnerName?.takeIf { it.isNotBlank() }
+        val resolvedConvId = conversationId?.takeIf { it.isNotBlank() } ?: knownConv?.id
+        val resolvedRecId = recipientId?.takeIf { it.isNotBlank() } ?: knownConv?.partnerId
+
+        _recipientName.value = resolvedName ?: "Neighbor Chat"
+        repository.setActiveConversation(resolvedConvId, resolvedRecId)
+        startPolling(resolvedConvId, resolvedRecId)
+
+        if (resolvedName == null && !resolvedConvId.isNullOrBlank()) {
+            viewModelScope.launch {
+                val res = repository.fetchConversations()
+                val match = res.getOrNull()?.firstOrNull { it.id == resolvedConvId }
+                if (match != null && !match.partnerName.isNullOrBlank()) {
+                    _recipientName.value = match.partnerName
+                }
+            }
+        }
     }
 
     fun refreshMessages(conversationId: String? = null, recipientId: String? = null) {

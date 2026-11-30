@@ -22,7 +22,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,10 +82,18 @@ fun ActiveTaskScreen(
     }
     val partnerRole = if (isRequester) "Helper Neighbor" else "Requester Neighbor"
     val partnerAvatarUrl = if (isRequester) task?.assignedHelperAvatarUrl else task?.requesterAvatarUrl
+    val partnerPhone = if (isRequester) {
+        task?.assignedHelperPhone?.trim().orEmpty()
+    } else {
+        task?.requesterPhone?.trim().orEmpty()
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     WaterScreenBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 GlassTopBar(
                     title = "Active Task",
@@ -257,7 +266,7 @@ fun ActiveTaskScreen(
                             }
 
                             val context = LocalContext.current
-                            val phoneToDial = task?.requesterPhone?.takeIf { it.isNotBlank() } ?: "5551234567"
+                            val phoneToDial = partnerPhone
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Surface(
                                     modifier = Modifier
@@ -283,10 +292,21 @@ fun ActiveTaskScreen(
                                         .size(40.dp)
                                         .clip(CircleShape)
                                         .clickable {
-                                            try {
-                                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneToDial"))
-                                                context.startActivity(intent)
-                                            } catch (_: Exception) {}
+                                            if (phoneToDial.isBlank()) {
+                                                val roleLabel = if (isRequester) "Helper" else "Requester"
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar("$roleLabel phone number is unavailable.")
+                                                }
+                                            } else {
+                                                try {
+                                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneToDial"))
+                                                    context.startActivity(intent)
+                                                } catch (_: Exception) {
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.showSnackbar("Unable to open phone dialer.")
+                                                    }
+                                                }
+                                            }
                                         },
                                     shape = CircleShape,
                                     color = GlassTheme.chipBackground,

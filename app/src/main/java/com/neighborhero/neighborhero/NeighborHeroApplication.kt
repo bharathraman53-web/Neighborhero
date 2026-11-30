@@ -11,6 +11,15 @@ import java.io.File
 class NeighborHeroApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        try {
+            if (com.google.firebase.FirebaseApp.getApps(this).isEmpty()) {
+                com.google.firebase.FirebaseApp.initializeApp(this)
+            }
+        } catch (t: Throwable) {
+            Log.w("NeighborHeroApp", "FirebaseApp init safe handling: ${t.message}")
+        }
+        com.neighborhero.neighborhero.data.network.SessionManager.init(this)
+        ApiConfig.init(this)
         RepositoryProvider.init(this)
 
         // Initialize OpenStreetMap (osmdroid) configuration

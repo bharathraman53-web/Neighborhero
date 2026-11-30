@@ -19,11 +19,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CrisisAlert
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +44,7 @@ import com.neighborhero.neighborhero.data.model.HelpRequest
 import com.neighborhero.neighborhero.data.model.HelperProfile
 import com.neighborhero.neighborhero.data.model.RequestCategory
 import com.neighborhero.neighborhero.data.model.RequestStatus
+import com.neighborhero.neighborhero.data.model.SosEmergency
 import com.neighborhero.neighborhero.navigation.Routes
 import com.neighborhero.neighborhero.ui.components.BottomNavigationBar
 import com.neighborhero.neighborhero.ui.components.GlassCard
@@ -59,95 +61,42 @@ import com.neighborhero.neighborhero.ui.theme.*
 fun HomeScreen(
     requests: List<HelpRequest>,
     helpers: List<HelperProfile>,
+    currentUserId: String = "",
     selectedLocation: String = "Maplewood District",
     unreadNotificationCount: Int = 0,
+    activeSosEmergency: SosEmergency? = null,
     onLocationChange: (String, Double?, Double?) -> Unit = { _, _, _ -> },
     onRequestClick: (HelpRequest) -> Unit,
     onHelperClick: (HelperProfile) -> Unit,
     onCreateRequestClick: () -> Unit,
     onNavigate: (String) -> Unit,
-    onActiveTaskClick: (HelpRequest?) -> Unit = { onNavigate(Routes.ACTIVE_TASK) }
+    onActiveTaskClick: (HelpRequest?) -> Unit = {},
+    onActiveSosClick: (SosEmergency) -> Unit = {},
+    onSosClick: () -> Unit = { onNavigate(Routes.SOS_EMERGENCY) }
 ) {
     var showLocationSelector by remember { mutableStateOf(false) }
-    val activeTask = requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS }
-    val displayActiveTask = activeTask ?: HelpRequest(
-        id = "default_focus_task",
-        title = "Help with groceries",
-        category = "Groceries",
-        description = "Buy some groceries from the store.",
-        requesterName = "Bessie Cooper",
-        requesterRating = 4.9f,
-        requesterTaskCount = 28,
-        location = "Maplewood District",
-        distance = "0.4 mi away",
-        requestedTime = "today 5pm",
-        isUrgent = false,
-        status = RequestStatus.IN_PROGRESS
-    )
+    val activeTask = remember(requests, currentUserId) {
+        val ongoing = requests.filter {
+            it.status == RequestStatus.IN_PROGRESS || it.status == RequestStatus.PENDING_VERIFICATION
+        }
+        if (currentUserId.isNotBlank()) {
+            ongoing.firstOrNull {
+                it.requesterId == currentUserId || it.assignedHelperId == currentUserId
+            }
+        } else {
+            ongoing.firstOrNull()
+        }
+    }
     var selectedCategoryFilter by remember { mutableStateOf("All") }
     val isDark = LocalIsDarkTheme.current
 
-    val sampleReferenceRequests = remember {
-        listOf(
-            HelpRequest(
-                id = "ref_groceries_1",
-                title = "Need groceries ASAP",
-                category = "Groceries",
-                description = "Need someone to buy groceries for my family.",
-                requesterName = "David Cooper",
-                requesterRating = 4.9f,
-                requesterTaskCount = 15,
-                location = "Maplewood District",
-                distance = "2.5 km",
-                requestedTime = "today 4pm",
-                isUrgent = true,
-                status = RequestStatus.OPEN
-            ),
-            HelpRequest(
-                id = "ref_books_1",
-                title = "Old Textbooks",
-                category = "Books",
-                description = "Looking for 2nd year textbooks.",
-                requesterName = "Sarah Jenkins",
-                requesterRating = 4.8f,
-                requesterTaskCount = 8,
-                location = "Oakridge Avenue",
-                distance = "3.1 km",
-                requestedTime = "today 6pm",
-                isUrgent = false,
-                status = RequestStatus.OPEN
-            ),
-            HelpRequest(
-                id = "ref_repairs_1",
-                title = "Garden Fence Repair",
-                category = "Repairs",
-                description = "Need a handy neighbor to assist with securing fence posts.",
-                requesterName = "Marcus Vance",
-                requesterRating = 4.7f,
-                requesterTaskCount = 22,
-                location = "Pinecrest Ave",
-                distance = "4.0 km",
-                requestedTime = "today 7pm",
-                isUrgent = false,
-                status = RequestStatus.OPEN
-            )
-        )
+    val openRequests = remember(requests) {
+        requests.filter { it.status == RequestStatus.OPEN }
     }
 
-    val combinedRequests = remember(requests, sampleReferenceRequests) {
-        val openRequests = requests.filter { it.status == RequestStatus.OPEN }
-        val list = sampleReferenceRequests.toMutableList()
-        for (req in openRequests) {
-            if (list.none { it.id == req.id || it.title.equals(req.title, ignoreCase = true) }) {
-                list.add(req)
-            }
-        }
-        list
-    }
-
-    val filteredRequests = remember(combinedRequests, selectedCategoryFilter) {
-        if (selectedCategoryFilter == "All") combinedRequests
-        else combinedRequests.filter { it.category.equals(selectedCategoryFilter, ignoreCase = true) }
+    val filteredRequests = remember(openRequests, selectedCategoryFilter) {
+        if (selectedCategoryFilter == "All") openRequests
+        else openRequests.filter { it.category.equals(selectedCategoryFilter, ignoreCase = true) }
     }
 
     WaterScreenBackground {
@@ -227,41 +176,83 @@ fun HomeScreen(
                                 }
                             }
 
-                            // Frosted Glass Circular Notifications Button with Unread Badge
-                            Box(contentAlignment = Alignment.Center) {
-                                IconButton(
-                                    onClick = { onNavigate(Routes.NOTIFICATIONS) },
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = if (isDark) 0.16f else 0.25f))
-                                        .border(
-                                            BorderStroke(
-                                                1.dp,
-                                                Color.White.copy(alpha = if (isDark) 0.30f else 0.45f)
-                                            ),
-                                            CircleShape
+                            // Top-right Header Actions: Dedicated SOS Shortcut beside Notification Bell
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    IconButton(
+                                        onClick = onSosClick,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFDC2626).copy(alpha = if (isDark) 0.34f else 0.28f))
+                                            .border(
+                                                BorderStroke(
+                                                    1.2.dp,
+                                                    Color(0xFFFCA5A5).copy(alpha = if (isDark) 0.55f else 0.78f)
+                                                ),
+                                                CircleShape
+                                            )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CrisisAlert,
+                                            contentDescription = "SOS Emergency",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
                                         )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Notifications,
-                                        contentDescription = "Alerts",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                    }
+
+                                    if (activeSosEmergency != null && activeSosEmergency.isOngoing) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFEF4444))
+                                                .border(1.5.dp, Color.White, CircleShape)
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = (-3).dp, y = 3.dp)
+                                        )
+                                    }
                                 }
 
-                                // Red unread notification dot (only when there are actual unread notifications)
-                                if (unreadNotificationCount > 0) {
-                                    Box(
+                                // Frosted Glass Circular Notifications Button with Unread Badge
+                                Box(contentAlignment = Alignment.Center) {
+                                    IconButton(
+                                        onClick = { onNavigate(Routes.NOTIFICATIONS) },
                                         modifier = Modifier
-                                            .size(10.dp)
+                                            .size(46.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFEF4444))
-                                            .border(1.5.dp, Color.White, CircleShape)
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = (-3).dp, y = 3.dp)
-                                    )
+                                            .background(Color.White.copy(alpha = if (isDark) 0.16f else 0.25f))
+                                            .border(
+                                                BorderStroke(
+                                                    1.dp,
+                                                    Color.White.copy(alpha = if (isDark) 0.30f else 0.45f)
+                                                ),
+                                                CircleShape
+                                            )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Notifications,
+                                            contentDescription = "Alerts",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+
+                                    // Red unread notification dot (only when there are actual unread notifications)
+                                    if (unreadNotificationCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFEF4444))
+                                                .border(1.5.dp, Color.White, CircleShape)
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = (-3).dp, y = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -299,10 +290,9 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Water-Inspired Multi-Layered Glass Hero Focus Card matching Reference Design
+                // 1. Water-Inspired Glass Active Task Card (or Polished Empty State when none active)
                 item {
                     Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                        // Outer Frosted Glass Card
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -320,7 +310,7 @@ fun HomeScreen(
                             )
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                // Top Row: 75% Circular Ring + Title + Status Badge
+                                // Top Row: Icon + Title + Real Status Badge
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -330,29 +320,24 @@ fun HomeScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
-                                            modifier = Modifier.size(46.dp),
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isDark) Color(0xFF132B42) else Color(0xFFE0F2FE)
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CircularProgressIndicator(
-                                                progress = { 0.75f },
-                                                modifier = Modifier.fillMaxSize(),
-                                                color = if (isDark) Color(0xFF38BDF8) else Color(0xFF00C6FF),
-                                                trackColor = if (isDark) Color(0xFF1E3A52) else Color(0xFFBAE6FD).copy(alpha = 0.5f),
-                                                strokeWidth = 4.5.dp,
-                                                strokeCap = StrokeCap.Round
-                                            )
-                                            Text(
-                                                text = "75%",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = GlassTheme.textPrimary
+                                            Icon(
+                                                imageVector = if (activeTask != null) Icons.Default.TaskAlt else Icons.Default.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Text(
-                                            text = "Overall progress",
+                                            text = if (activeTask != null) "Active Task" else "Community Ready",
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold
@@ -371,12 +356,10 @@ fun HomeScreen(
                                         )
                                     ) {
                                         Text(
-                                            text = when (displayActiveTask.status) {
+                                            text = when (activeTask?.status) {
                                                 RequestStatus.IN_PROGRESS -> "In Progress"
                                                 RequestStatus.PENDING_VERIFICATION -> "Pending Review"
-                                                RequestStatus.COMPLETED -> "Completed"
-                                                RequestStatus.CANCELLED -> "Cancelled"
-                                                else -> "In Progress"
+                                                else -> "No Active Task"
                                             },
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelSmall.copy(
@@ -401,168 +384,254 @@ fun HomeScreen(
                                     shadowElevation = 2.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .padding(end = 10.dp)
+                                    if (activeTask != null) {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(26.dp)
-                                                            .clip(CircleShape)
-                                                            .background(if (isDark) Color(0xFF132B42) else Color(0xFFE0F2FE))
-                                                            .border(
-                                                                BorderStroke(
-                                                                    1.dp,
-                                                                    if (isDark) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color.White
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 10.dp)
+                                                ) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(26.dp)
+                                                                .clip(CircleShape)
+                                                                .background(if (isDark) Color(0xFF132B42) else Color(0xFFE0F2FE))
+                                                                .border(
+                                                                    BorderStroke(
+                                                                        1.dp,
+                                                                        if (isDark) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color.White
+                                                                    ),
+                                                                    CircleShape
                                                                 ),
-                                                                CircleShape
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = activeTask.requesterName.take(1).uppercase().ifEmpty { "N" },
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    fontSize = 12.sp,
+                                                                    fontWeight = FontWeight.Bold
+                                                                ),
+                                                                color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(8.dp))
                                                         Text(
-                                                            text = displayActiveTask.requesterName.take(1).uppercase().ifEmpty { "B" },
+                                                            text = activeTask.requesterName,
                                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                                fontSize = 12.sp,
-                                                                fontWeight = FontWeight.Bold
+                                                                fontSize = 12.5.sp,
+                                                                fontWeight = FontWeight.SemiBold
                                                             ),
-                                                            color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                                                            color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
                                                         )
                                                     }
-                                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                                    Spacer(modifier = Modifier.height(6.dp))
+
                                                     Text(
-                                                        text = "Today's focus",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 12.5.sp,
-                                                            fontWeight = FontWeight.SemiBold
+                                                        text = activeTask.title,
+                                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                                            fontSize = 18.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            letterSpacing = (-0.3).sp
                                                         ),
-                                                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                                                        color = GlassTheme.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+
+                                                    Spacer(modifier = Modifier.height(3.dp))
+
+                                                    Text(
+                                                        text = activeTask.description,
+                                                        style = MaterialTheme.typography.bodySmall.copy(
+                                                            fontSize = 12.sp,
+                                                            lineHeight = 16.sp
+                                                        ),
+                                                        color = GlassTheme.textSecondary,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
 
-                                                Spacer(modifier = Modifier.height(6.dp))
-
-                                                Text(
-                                                    text = displayActiveTask.title.ifEmpty { "Help with groceries" },
-                                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                                        fontSize = 18.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        letterSpacing = (-0.3).sp
+                                                // Category / Task Thumbnail Photo
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isDark) Color(0xFF38BDF8).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.85f)
                                                     ),
-                                                    color = GlassTheme.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-
-                                                Spacer(modifier = Modifier.height(3.dp))
-
-                                                Text(
-                                                    text = displayActiveTask.description.ifEmpty { "Buy some groceries from the store." },
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        fontSize = 12.sp,
-                                                        lineHeight = 16.sp
-                                                    ),
-                                                    color = GlassTheme.textSecondary,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-
-                                            // Category / Task Thumbnail Photo
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (isDark) Color(0xFF38BDF8).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.85f)
-                                                ),
-                                                shadowElevation = 2.dp,
-                                                modifier = Modifier.size(64.dp)
-                                            ) {
-                                                if (!displayActiveTask.photoUrl.isNullOrBlank()) {
+                                                    shadowElevation = 2.dp,
+                                                    modifier = Modifier.size(64.dp)
+                                                ) {
                                                     RequestThumbnailImage(
-                                                        category = displayActiveTask.category,
-                                                        photoUrl = displayActiveTask.photoUrl,
-                                                        contentDescription = displayActiveTask.title,
+                                                        category = activeTask.category,
+                                                        photoUrl = activeTask.photoUrl,
+                                                        contentDescription = activeTask.title,
                                                         modifier = Modifier.fillMaxSize()
                                                     )
-                                                } else {
-                                                    Image(
-                                                        painter = painterResource(id = R.drawable.img_thumb_groceries),
-                                                        contentDescription = displayActiveTask.title,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(14.dp))
+
+                                            // Action Row: Open real active task + scheduled time
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = GlassTheme.pillButtonBg,
+                                                    modifier = Modifier.clickable { onActiveTaskClick(activeTask) }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(20.dp)
+                                                                .background(
+                                                                    if (isDark) Color(0xFF0F172A) else Color.White,
+                                                                    CircleShape
+                                                                ),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                                contentDescription = null,
+                                                                tint = if (isDark) Color.White else Color(0xFF0F172A),
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            text = if (activeTask.status == RequestStatus.PENDING_VERIFICATION) {
+                                                                "Review task"
+                                                            } else {
+                                                                "Open task"
+                                                            },
+                                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            ),
+                                                            color = GlassTheme.pillButtonText
+                                                        )
+                                                    }
+                                                }
+
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Schedule,
+                                                        contentDescription = null,
+                                                        tint = GlassTheme.textMuted,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = activeTask.requestedTime,
+                                                        style = MaterialTheme.typography.bodySmall.copy(
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Medium
+                                                        ),
+                                                        color = GlassTheme.textMuted
                                                     )
                                                 }
                                             }
                                         }
-
-                                        Spacer(modifier = Modifier.height(14.dp))
-
-                                        // Action Row: "➔ Start task" + "🕒 today 5pm"
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                    } else {
+                                        // Polished empty state when no active task exists
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = GlassTheme.pillButtonBg,
-                                                modifier = Modifier.clickable { onActiveTaskClick(displayActiveTask) }
+                                            Text(
+                                                text = "No Active Task Right Now",
+                                                style = MaterialTheme.typography.headlineSmall.copy(
+                                                    fontSize = 17.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = (-0.2).sp
+                                                ),
+                                                color = GlassTheme.textPrimary
+                                            )
+                                            Text(
+                                                text = "Accept a nearby community request to lend a hand, or post a request when you need assistance.",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontSize = 12.5.sp,
+                                                    lineHeight = 17.sp
+                                                ),
+                                                color = GlassTheme.textSecondary
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = GlassTheme.pillButtonBg,
+                                                    modifier = Modifier.clickable { onNavigate(Routes.NEARBY_REQUESTS) }
                                                 ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(20.dp)
-                                                            .background(
-                                                                if (isDark) Color(0xFF0F172A) else Color.White,
-                                                                CircleShape
-                                                            ),
-                                                        contentAlignment = Alignment.Center
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Icon(
-                                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                            contentDescription = null,
-                                                            tint = if (isDark) Color.White else Color(0xFF0F172A),
-                                                            modifier = Modifier.size(12.dp)
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(20.dp)
+                                                                .background(
+                                                                    if (isDark) Color(0xFF0F172A) else Color.White,
+                                                                    CircleShape
+                                                                ),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                                contentDescription = null,
+                                                                tint = if (isDark) Color.White else Color(0xFF0F172A),
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            text = "Browse Requests",
+                                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                                fontSize = 12.5.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            ),
+                                                            color = GlassTheme.pillButtonText
                                                         )
                                                     }
-                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                }
+
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (isDark) Color(0xFF132B42) else Color(0xFFE0F2FE),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isDark) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFF0284C7).copy(alpha = 0.25f)
+                                                    ),
+                                                    modifier = Modifier.clickable { onCreateRequestClick() }
+                                                ) {
                                                     Text(
-                                                        text = "Start task",
+                                                        text = "Post Request",
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                                                         style = MaterialTheme.typography.labelLarge.copy(
-                                                            fontSize = 13.sp,
+                                                            fontSize = 12.5.sp,
                                                             fontWeight = FontWeight.Bold
                                                         ),
-                                                        color = GlassTheme.pillButtonText
+                                                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                                                     )
                                                 }
-                                            }
-
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Schedule,
-                                                    contentDescription = null,
-                                                    tint = GlassTheme.textMuted,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = displayActiveTask.requestedTime.ifEmpty { "today 5pm" },
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Medium
-                                                    ),
-                                                    color = GlassTheme.textMuted
-                                                )
                                             }
                                         }
                                     }
@@ -570,67 +639,73 @@ fun HomeScreen(
                             }
                         }
 
-                        // Dedicated "Next Up" Capsule Bar below Hero Focus Card
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (isDark) Color(0xFF0C1F32).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDark) Color(0xFF38BDF8).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.85f)
-                            ),
-                            shadowElevation = if (isDark) 2.dp else 4.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp)
-                                .clickable { onActiveTaskClick(displayActiveTask) }
-                        ) {
-                            Row(
+                        // Dedicated "Next Up" Capsule Bar shown only when a real active task exists
+                        if (activeTask != null) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isDark) Color(0xFF0C1F32).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isDark) Color(0xFF38BDF8).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.85f)
+                                ),
+                                shadowElevation = if (isDark) 2.dp else 4.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(top = 10.dp)
+                                    .clickable { onActiveTaskClick(activeTask) }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Star,
-                                    contentDescription = null,
-                                    tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0F172A),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Next Up",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = GlassTheme.textPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .width(1.dp)
-                                        .height(12.dp)
-                                        .background(GlassTheme.textMuted.copy(alpha = 0.45f))
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Verify completion and exchange...",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal
-                                    ),
-                                    color = GlassTheme.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Default.ChevronRight,
-                                    contentDescription = null,
-                                    tint = GlassTheme.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0F172A),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Next Up",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = GlassTheme.textPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(12.dp)
+                                            .background(GlassTheme.textMuted.copy(alpha = 0.45f))
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (activeTask.status == RequestStatus.PENDING_VERIFICATION) {
+                                            "Verify completion for ${activeTask.title}"
+                                        } else {
+                                            "Continue ${activeTask.title}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Normal
+                                        ),
+                                        color = GlassTheme.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = null,
+                                        tint = GlassTheme.textPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

@@ -48,6 +48,8 @@ fun TaskHistoryScreen(
     tasks: List<HistoryTask> = emptyList(),
     userRating: Float = 5.0f,
     completedCount: Int = 0,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
     onBackClick: (() -> Unit)? = null,
     onNavigate: (String) -> Unit
 ) {
@@ -195,8 +197,27 @@ fun TaskHistoryScreen(
                     }
                 }
 
-                // Empty State
-                if (filtered.isEmpty()) {
+                // Loading / Error / Empty State
+                if (isLoading && tasks.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = GlassTheme.accent)
+                        }
+                    }
+                } else if (!errorMessage.isNullOrBlank() && tasks.isEmpty()) {
+                    item {
+                        GlassEmptyState(
+                            icon = Icons.Default.History,
+                            title = "Unable to Load History",
+                            subtitle = errorMessage
+                        )
+                    }
+                } else if (filtered.isEmpty()) {
                     item {
                         GlassEmptyState(
                             icon = Icons.Default.History,

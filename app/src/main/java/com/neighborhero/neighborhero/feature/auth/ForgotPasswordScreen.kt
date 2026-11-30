@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.neighborhero.neighborhero.BuildConfig
 import com.neighborhero.neighborhero.ui.components.BlackPillButton
 import com.neighborhero.neighborhero.ui.components.GlassCard
 import com.neighborhero.neighborhero.ui.components.GlassTextField
@@ -247,8 +248,8 @@ fun ForgotPasswordScreen(
                         alpha = 0.88f
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            // Demo simulation banner for college project presentation
-                            if (debugOtpCode != null) {
+                            // Development-only demo banner (never active in release builds or normal server responses)
+                            if (BuildConfig.DEBUG && debugOtpCode != null) {
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()

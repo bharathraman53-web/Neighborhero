@@ -162,6 +162,10 @@ class UserRepository(
             val response = apiService.getCurrentUser()
             if (response.isSuccessful && response.body()?.success == true) {
                 val user = mapUserDtoToDomain(response.body()!!.data!!)
+                sessionManager.saveUserId(user.id)
+                if (sessionManager.getRole().isNullOrBlank()) {
+                    sessionManager.saveRole(user.role)
+                }
                 _currentUser.value = user
                 Result.success(user)
             } else {
@@ -183,6 +187,10 @@ class UserRepository(
             )
             if (response.isSuccessful && response.body()?.success == true) {
                 val user = mapUserDtoToDomain(response.body()!!.data!!)
+                sessionManager.saveUserId(user.id)
+                if (sessionManager.getRole().isNullOrBlank()) {
+                    sessionManager.saveRole(user.role)
+                }
                 _currentUser.value = user
                 Result.success(user)
             } else {
@@ -209,6 +217,10 @@ class UserRepository(
             val response = apiService.uploadProfilePhoto(part)
             if (response.isSuccessful && response.body()?.success == true) {
                 val user = mapUserDtoToDomain(response.body()!!.data!!)
+                sessionManager.saveUserId(user.id)
+                if (sessionManager.getRole().isNullOrBlank()) {
+                    sessionManager.saveRole(user.role)
+                }
                 _currentUser.value = user
                 Result.success(user)
             } else {
@@ -225,10 +237,18 @@ class UserRepository(
         }
     }
 
-    suspend fun logout(): Boolean {
+    suspend fun logout(
+        fcmToken: String? = null,
+        deviceName: String? = null,
+        bearerToken: String? = null
+    ): Boolean {
         var serverRevoked = false
         try {
-            val response = apiService.logout()
+            val authHeader = bearerToken?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+            val response = apiService.logout(
+                request = LogoutRequest(fcmToken = fcmToken, deviceName = deviceName),
+                authHeader = authHeader
+            )
             if (response.isSuccessful && response.body()?.success == true) {
                 serverRevoked = true
             }
@@ -238,6 +258,24 @@ class UserRepository(
             clearLocalUserSession()
         }
         return serverRevoked
+    }
+
+    suspend fun deactivateFcmToken(
+        fcmToken: String? = null,
+        deviceName: String? = null,
+        bearerToken: String? = null
+    ): Boolean {
+        if (fcmToken.isNullOrBlank() && deviceName.isNullOrBlank()) return false
+        return try {
+            val authHeader = bearerToken?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+            val response = apiService.deactivateFcmToken(
+                request = LogoutRequest(fcmToken = fcmToken, deviceName = deviceName),
+                authHeader = authHeader
+            )
+            response.isSuccessful && response.body()?.success == true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun forgotPassword(emailOrPhone: String): Result<ForgotPasswordResponseData> {
@@ -359,6 +397,8 @@ class UserRepository(
             isVerified = dto.isVerified,
             points = dto.points,
             completedTasksCount = dto.completedTasksCount,
+            sosCompletedCount = dto.sosCompletedCount,
+            sosBonusPointsEarned = dto.sosBonusPointsEarned,
             rating = dto.rating,
             role = userRole
         )

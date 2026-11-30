@@ -18,24 +18,36 @@ class HelpRequestController {
     }
 
     public function index(): void {
+        $user = AuthMiddleware::authenticate(true);
         $category = $_GET['category'] ?? null;
         $status = $_GET['status'] ?? null;
         $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
         $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
 
-        $user = AuthMiddleware::authenticate(false);
-        $viewerUserId = $user ? $user['id'] : null;
-
-        $requests = $this->repository->listAll($category, $status, $page, $limit, $viewerUserId);
-        Response::success($requests);
+        $requests = $this->repository->listAll($category, $status, $page, $limit, $user['id']);
+        $sanitized = array_map(
+            fn(array $r) => $this->repository->sanitizeForViewer($r, $user['id']),
+            $requests
+        );
+        Response::success($sanitized);
     }
 
     public function show(string $id): void {
+        $user = AuthMiddleware::authenticate(true);
         $request = $this->repository->findById($id);
         if (!$request) {
             Response::notFound("Help request '{$id}' not found.");
         }
-        Response::success($request);
+
+        $isParticipant = ($request['requester_id'] === $user['id'])
+            || (!empty($request['assigned_helper_id']) && $request['assigned_helper_id'] === $user['id'])
+            || (!empty($request['target_helper_id']) && $request['target_helper_id'] === $user['id']);
+
+        if (!empty($request['target_helper_id']) && !$isParticipant) {
+            Response::forbidden("You are not authorized to view this private help request.");
+        }
+
+        Response::success($this->repository->sanitizeForViewer($request, $user['id']));
     }
 
     public function store(): void {
@@ -114,6 +126,31 @@ class HelpRequestController {
                 'type' => 'REQUEST_ASSIGNED',
                 'related_request_id' => $created['id'],
             ]);
+        } else {
+            // Community Request: Notify eligible helpers in the community
+            try {
+                $db = \NeighborHero\Services\Database::getConnection();
+                $notifRepo = new \NeighborHero\Repositories\NotificationRepository($db);
+                $requesterName = $user['full_name'] ?? 'A neighbor';
+                $stmt = $db->prepare(
+                    "SELECT DISTINCT u.id FROM users u 
+                     LEFT JOIN helper_skills hs ON u.id = hs.user_id 
+                     WHERE u.id != :requester_id AND (u.role = 'helper' OR hs.skill_name IS NOT NULL)"
+                );
+                $stmt->execute([':requester_id' => $user['id']]);
+                $helperIds = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+                foreach ($helperIds as $hId) {
+                    $notifRepo->create([
+                        'user_id' => (string)$hId,
+                        'title' => 'New Community Help Request',
+                        'message' => "{$requesterName} posted a request in your community: {$created['title']}",
+                        'type' => 'NEW_REQUEST',
+                        'related_request_id' => $created['id'],
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                error_log("Failed to broadcast community request notifications: " . $e->getMessage());
+            }
         }
 
         Response::success($created, 'Help request created successfully', 201);

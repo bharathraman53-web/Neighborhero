@@ -24,6 +24,7 @@ class HelpRequestRepository {
                     r.is_urgent, r.status,
                     r.assigned_helper_id,
                     h.full_name AS assigned_helper_name,
+                    h.phone AS assigned_helper_phone,
                     h.avatar_url AS assigned_helper_avatar,
                     r.target_helper_id,
                     th.full_name AS target_helper_name,
@@ -42,6 +43,23 @@ class HelpRequestRepository {
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         return $row ? $this->mapRow($row) : null;
+    }
+
+    /**
+     * Redacts private requester phone number and exact GPS coordinates unless
+     * the authenticated viewer is the requester or assigned helper for this task.
+     */
+    public function sanitizeForViewer(array $req, ?string $viewerUserId): array {
+        $isRequester = !empty($viewerUserId) && ($req['requester_id'] === $viewerUserId);
+        $isAssignedHelper = !empty($viewerUserId) && !empty($req['assigned_helper_id']) && ($req['assigned_helper_id'] === $viewerUserId);
+        if ($isRequester || $isAssignedHelper) {
+            return $req;
+        }
+        $req['requester_phone'] = '';
+        $req['assigned_helper_phone'] = '';
+        $req['latitude'] = null;
+        $req['longitude'] = null;
+        return $req;
     }
 
     public function listAll(?string $category = null, ?string $status = null, int $page = 1, int $limit = 20, ?string $viewerUserId = null): array {
@@ -86,6 +104,7 @@ class HelpRequestRepository {
                        r.is_urgent, r.status,
                        r.assigned_helper_id,
                        h.full_name AS assigned_helper_name,
+                       h.phone AS assigned_helper_phone,
                        h.avatar_url AS assigned_helper_avatar,
                        r.target_helper_id,
                        th.full_name AS target_helper_name,
@@ -126,6 +145,7 @@ class HelpRequestRepository {
                     r.is_urgent, r.status,
                     r.assigned_helper_id,
                     h.full_name AS assigned_helper_name,
+                    h.phone AS assigned_helper_phone,
                     h.avatar_url AS assigned_helper_avatar,
                     r.target_helper_id,
                     th.full_name AS target_helper_name,
@@ -157,6 +177,7 @@ class HelpRequestRepository {
                     r.is_urgent, r.status,
                     r.assigned_helper_id,
                     h.full_name AS assigned_helper_name,
+                    h.phone AS assigned_helper_phone,
                     h.avatar_url AS assigned_helper_avatar,
                     r.target_helper_id,
                     th.full_name AS target_helper_name,
@@ -300,6 +321,7 @@ class HelpRequestRepository {
             'status' => (string)$row['status'],
             'assigned_helper_id' => $row['assigned_helper_id'] ? (string)$row['assigned_helper_id'] : null,
             'assigned_helper_name' => $row['assigned_helper_name'] ? (string)$row['assigned_helper_name'] : null,
+            'assigned_helper_phone' => (string)($row['assigned_helper_phone'] ?? ''),
             'assigned_helper_avatar' => !empty($row['assigned_helper_avatar']) ? (string)$row['assigned_helper_avatar'] : null,
             'target_helper_id' => !empty($row['target_helper_id']) ? (string)$row['target_helper_id'] : null,
             'target_helper_name' => !empty($row['target_helper_name']) ? (string)$row['target_helper_name'] : null,

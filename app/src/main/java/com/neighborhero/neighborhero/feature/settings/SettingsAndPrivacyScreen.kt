@@ -31,14 +31,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.neighborhero.neighborhero.BuildConfig
 import com.neighborhero.neighborhero.R
+import com.neighborhero.neighborhero.data.network.ApiConfig
 import com.neighborhero.neighborhero.ui.components.CompactThemeSwitcher
+import com.neighborhero.neighborhero.ui.components.DebugServerConfigDialog
 import com.neighborhero.neighborhero.ui.components.GlassCard
 import com.neighborhero.neighborhero.ui.components.GlassTheme
 import com.neighborhero.neighborhero.ui.components.GlassTopBar
 import com.neighborhero.neighborhero.ui.components.WaterScreenBackground
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import com.neighborhero.neighborhero.data.network.SessionManager
@@ -57,6 +61,7 @@ fun SettingsAndPrivacyScreen(
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    var showDebugServerDialog by remember { mutableStateOf(false) }
     var biometricFeedbackMessage by remember { mutableStateOf<String?>(null) }
 
     val biometricStatus = remember { BiometricAuthManager.checkBiometricAvailability(context) }
@@ -299,6 +304,21 @@ fun SettingsAndPrivacyScreen(
                             subtitle = "FAQs, guidelines & emergency contacts",
                             onClick = { showHelpDialog = true }
                         )
+
+                        if (BuildConfig.DEBUG) {
+                            val activeUrl by ApiConfig.baseUrlFlow.collectAsState()
+                            val hostDisplay = remember(activeUrl) { ApiConfig.getCurrentHostDisplay() }
+                            HorizontalDivider(
+                                color = GlassTheme.divider,
+                                thickness = 0.8.dp
+                            )
+                            SettingsRow(
+                                icon = Icons.Default.Wifi,
+                                title = "Backend Server (Debug)",
+                                subtitle = "Active: $hostDisplay",
+                                onClick = { showDebugServerDialog = true }
+                            )
+                        }
 
                         if (onLogoutClick != null) {
                             HorizontalDivider(
@@ -566,6 +586,12 @@ fun SettingsAndPrivacyScreen(
                             Text("OK", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
                         }
                     }
+                )
+            }
+
+            if (BuildConfig.DEBUG && showDebugServerDialog) {
+                DebugServerConfigDialog(
+                    onDismiss = { showDebugServerDialog = false }
                 )
             }
         }

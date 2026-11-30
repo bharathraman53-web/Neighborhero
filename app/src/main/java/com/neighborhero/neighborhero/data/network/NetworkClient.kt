@@ -1,5 +1,6 @@
 package com.neighborhero.neighborhero.data.network
 
+import com.neighborhero.neighborhero.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -33,6 +34,23 @@ object NetworkClient {
         }
     }
 
+    /**
+     * Returns a dynamic proxy that delegates each invocation to the current [getService] instance,
+     * allowing debug server URL switches via [ApiConfig] to take effect without rebuilding repositories.
+     */
+    fun getDynamicService(): NeighborHeroApiService {
+        return java.lang.reflect.Proxy.newProxyInstance(
+            NeighborHeroApiService::class.java.classLoader,
+            arrayOf(NeighborHeroApiService::class.java)
+        ) { _, method, args ->
+            try {
+                method.invoke(getService(), *(args ?: emptyArray()))
+            } catch (e: java.lang.reflect.InvocationTargetException) {
+                throw (e.cause ?: e)
+            }
+        } as NeighborHeroApiService
+    }
+
     fun setTestService(service: NeighborHeroApiService?) {
         customClient = service
     }
@@ -46,7 +64,10 @@ object NetworkClient {
 
     private fun buildOkHttpClient(): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            // Never log HTTP bodies (passwords, OTPs, bearer tokens) in any build; disable HTTP logging outside debug builds.
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+            redactHeader("Authorization")
+            redactHeader("Cookie")
         }
 
         return OkHttpClient.Builder()

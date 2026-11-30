@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 use NeighborHero\Controllers\AuthController;
 use NeighborHero\Controllers\ChatController;
+use NeighborHero\Controllers\DeviceTokenController;
+use NeighborHero\Controllers\EmergencyController;
 use NeighborHero\Controllers\HealthController;
 use NeighborHero\Controllers\HelperController;
 use NeighborHero\Controllers\HelpRequestController;
@@ -73,5 +75,26 @@ return function(Router $router): void {
     // Task History
     $router->get('/api/tasks/history', [TaskController::class, 'history']);
     $router->get('/api/safety/task-history', [TaskController::class, 'history']); // backward compatibility alias
+
+    // Device Tokens / Push Notifications
+    $router->post('/api/users/fcm-token', [DeviceTokenController::class, 'store']);
+    $router->post('/api/users/fcm-token/deactivate', [DeviceTokenController::class, 'deactivate']);
+
+    // SOS Emergency Alerts & Live Tracking
+    $router->post('/api/sos', [EmergencyController::class, 'store']);
+    $router->get('/api/sos/active', [EmergencyController::class, 'active']);
+    $router->get('/api/sos/my-active', [EmergencyController::class, 'myActive']);
+    $router->get('/api/sos/{id}', [EmergencyController::class, 'show']);
+    $router->post('/api/sos/{id}/respond', [EmergencyController::class, 'respond']);
+    $router->post('/api/sos/{id}/on-the-way', [EmergencyController::class, 'onTheWay']);
+    $router->post('/api/sos/{id}/arrived', [EmergencyController::class, 'arrived']);
+    $router->post('/api/sos/{id}/complete', [EmergencyController::class, 'complete']);
+    $router->post('/api/sos/{id}/confirm-completion', [EmergencyController::class, 'confirmCompletion']);
+    $router->post('/api/sos/{id}/report-problem', [EmergencyController::class, 'reportProblem']);
+    $router->post('/api/sos/{id}/resolve', [EmergencyController::class, 'resolve']);
+    $router->post('/api/sos/{id}/cancel', [EmergencyController::class, 'cancel']);
+    $router->post('/api/sos/{id}/location', [EmergencyController::class, 'updateLocation']);
+    $router->get('/api/sos/{id}/location', [EmergencyController::class, 'getLocation']);
+    $router->post('/api/sos/{id}/stop-location', [EmergencyController::class, 'stopLocation']);
 };
 

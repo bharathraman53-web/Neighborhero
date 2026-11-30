@@ -371,18 +371,19 @@ class TaskRepository {
     }
 
     public function getTaskHistory(string $userId): array {
-        // Retrieve past completed or cancelled tasks for the user (as requester or helper)
+        // Retrieve all past completed or cancelled tasks for the user (as requester or helper)
         $stmt = $this->pdo->prepare(
             "SELECT r.id, r.title, r.description AS subtitle,
                     r.created_at, r.status, r.category,
-                    COALESCE(rt.rating, 0.0) AS rating
+                    COALESCE(MAX(rt.rating), 0.0) AS rating
              FROM help_requests r
              LEFT JOIN ratings rt ON rt.request_id = r.id
-             WHERE (r.requester_id = :uid OR r.assigned_helper_id = :uid)
+             WHERE (r.requester_id = :uid1 OR r.assigned_helper_id = :uid2)
                AND r.status IN ('COMPLETED', 'CANCELLED')
+             GROUP BY r.id, r.title, r.description, r.created_at, r.status, r.category
              ORDER BY r.created_at DESC"
         );
-        $stmt->execute([':uid' => $userId]);
+        $stmt->execute([':uid1' => $userId, ':uid2' => $userId]);
         $rows = $stmt->fetchAll();
 
         return array_map(function($r) {

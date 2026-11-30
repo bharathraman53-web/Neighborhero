@@ -29,7 +29,7 @@ class TaskController {
             $updated = $this->taskRepository->assignHelper($requestId, $helperId, $user['id']);
             Response::success($updated, 'Helper assigned to request successfully');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to assign helper.');
         }
     }
 
@@ -39,7 +39,7 @@ class TaskController {
             $updated = $this->taskRepository->declineHelper($requestId, $user['id']);
             Response::success($updated, 'Request declined successfully');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to decline request.');
         }
     }
 
@@ -49,7 +49,7 @@ class TaskController {
             $updated = $this->taskRepository->confirmStart($requestId, $user['id']);
             Response::success($updated, 'Task start confirmed');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to confirm task start.');
         }
     }
 
@@ -71,7 +71,7 @@ class TaskController {
             $updated = $this->taskRepository->submitCompletion($requestId, $user['id'], trim($input['notes']), $photoUrl);
             Response::success($updated, 'Task completion submitted for verification');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to submit task completion.');
         }
     }
 
@@ -87,7 +87,7 @@ class TaskController {
             $updated = $this->taskRepository->verifyCompletion($requestId, $user['id'], $rating, $feedback, $tags);
             Response::success($updated, 'Task verified and completed! Community points awarded.');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to verify completion.');
         }
     }
 
@@ -97,7 +97,7 @@ class TaskController {
         try {
             $this->taskRepository->validateEvidenceUpload($requestId, $user['id']);
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 403);
+            $this->respondFromException($e, 'Unable to upload evidence photo.', 403);
             return;
         }
 
@@ -160,7 +160,7 @@ class TaskController {
             $evidence = $this->taskRepository->getEvidence($requestId, $user['id']);
             Response::success($evidence);
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to load completion evidence.');
         }
     }
 
@@ -189,7 +189,7 @@ class TaskController {
             readfile($filePath);
             exit;
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 403);
+            $this->respondFromException($e, 'Unable to retrieve evidence photo.', 403);
         }
     }
 
@@ -221,7 +221,7 @@ class TaskController {
             $updated = $this->taskRepository->updateLiveLocation($requestId, $user['id'], $lat, $lng, $heading, $accuracy, $speed);
             Response::success($updated, 'Live location updated successfully');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to update live location.');
         }
     }
 
@@ -231,7 +231,7 @@ class TaskController {
             $tracking = $this->taskRepository->getLiveLocation($requestId, $user['id']);
             Response::success($tracking);
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 403);
+            $this->respondFromException($e, 'Unable to fetch live location.', 403);
         }
     }
 
@@ -241,8 +241,24 @@ class TaskController {
             $this->taskRepository->stopLiveLocation($requestId, $user['id']);
             Response::success(null, 'Tracking stopped successfully');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), $e->getCode() >= 400 && $e->getCode() <= 499 ? (int)$e->getCode() : 400);
+            $this->respondFromException($e, 'Unable to stop tracking.');
         }
+    }
+
+    private function respondFromException(Throwable $e, string $fallbackMessage, int $defaultCode = 400): void {
+        $code = (int)$e->getCode();
+        $isSafeClientError = ($code >= 400 && $code < 500)
+            && !($e instanceof \PDOException)
+            && !($e instanceof \ErrorException)
+            && !($e instanceof \Error);
+
+        if ($isSafeClientError) {
+            Response::error($e->getMessage(), $code);
+        }
+
+        error_log("[TaskController] Internal error: " . $e->getMessage());
+        $status = ($code >= 500 && $code <= 599) ? $code : $defaultCode;
+        Response::error($fallbackMessage, $status);
     }
 }
 

@@ -37,6 +37,7 @@ data class HelpRequestDto(
     @SerializedName("status") val status: String = "OPEN",
     @SerializedName("assigned_helper_id") val assignedHelperId: String? = null,
     @SerializedName("assigned_helper_name") val assignedHelperName: String? = null,
+    @SerializedName("assigned_helper_phone") val assignedHelperPhone: String? = null,
     @SerializedName("assigned_helper_avatar") val assignedHelperAvatar: String? = null,
     @SerializedName("target_helper_id") val targetHelperId: String? = null,
     @SerializedName("target_helper_name") val targetHelperName: String? = null,

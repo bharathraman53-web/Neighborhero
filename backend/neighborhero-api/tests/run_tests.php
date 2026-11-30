@@ -73,6 +73,8 @@ $pdo->exec("
         is_verified INT NOT NULL DEFAULT 1,
         points INT NOT NULL DEFAULT 0,
         completed_tasks_count INT NOT NULL DEFAULT 0,
+        sos_completed_count INT NOT NULL DEFAULT 0,
+        sos_bonus_points_earned INT NOT NULL DEFAULT 0,
         rating REAL NOT NULL DEFAULT 5.00,
         latitude REAL NULL,
         longitude REAL NULL,
@@ -134,6 +136,7 @@ $pdo->exec("
         is_urgent INT NOT NULL DEFAULT 0,
         status VARCHAR(32) NOT NULL DEFAULT 'OPEN',
         assigned_helper_id VARCHAR(64) NULL,
+        target_helper_id VARCHAR(64) NULL,
         latitude REAL NULL,
         longitude REAL NULL,
         preferred_time_slot VARCHAR(64) NULL,
@@ -187,10 +190,13 @@ $pdo->exec("
         id VARCHAR(64) PRIMARY KEY,
         user_id VARCHAR(64) NOT NULL,
         request_id VARCHAR(64) NULL,
+        sos_id VARCHAR(64) NULL,
         points INT NOT NULL,
+        reward_type VARCHAR(32) NOT NULL DEFAULT 'TASK_COMPLETION',
         reason VARCHAR(255) NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(user_id, request_id, reason)
+        UNIQUE(user_id, request_id, reason),
+        UNIQUE(sos_id, reward_type)
     );
 
     CREATE TABLE chat_conversations (
@@ -508,10 +514,13 @@ assertTest($submitted['status'] === 'PENDING_VERIFICATION', "Task transitions to
 $verified = $taskRepo->verifyCompletion('req_101', 'usr_1', 5, 'Buster was so happy! Great job.');
 assertTest($verified['status'] === 'COMPLETED', "Task transitions to COMPLETED upon requester verification");
 
-// Check helper earned points
+// Check helper earned points and requester received 0 points
 $helperUser = $userRepo->findById('usr_2');
+$requesterUser = $userRepo->findById('usr_1');
 assertTest($helperUser['points'] === 150, "Helper awarded exactly 150 community points");
 assertTest($helperUser['completed_tasks_count'] === 1, "Helper completed tasks count incremented");
+assertTest($requesterUser['points'] === 0, "Requester receives 0 points on task completion");
+assertTest($requesterUser['completed_tasks_count'] === 0, "Requester completed tasks count stays 0");
 
 // Test: Attempting to verify or award points a second time must fail
 $duplicatePointsBlocked = false;

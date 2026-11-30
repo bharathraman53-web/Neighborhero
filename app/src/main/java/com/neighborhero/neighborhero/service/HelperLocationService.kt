@@ -16,12 +16,14 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.neighborhero.neighborhero.MainActivity
 import com.neighborhero.neighborhero.R
 import com.neighborhero.neighborhero.data.network.NetworkClient
 import com.neighborhero.neighborhero.data.network.dto.LiveTrackingDto
+import com.neighborhero.neighborhero.data.network.dto.SosLiveLocationDto
 import com.neighborhero.neighborhero.data.network.dto.UpdateLiveLocationDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,17 +33,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HelperLocationService : Service(), LocationListener {
+
+    interface StopTrackingGateway {
+        suspend fun stopSos(emergencyId: String)
+        suspend fun stopTask(taskId: String)
+    }
 
     companion object {
         const val ACTION_START = "com.neighborhero.action.START_LOCATION_TRACKING"
         const val ACTION_STOP = "com.neighborhero.action.STOP_LOCATION_TRACKING"
         const val EXTRA_TASK_ID = "extra_task_id"
+        const val EXTRA_TRACKING_MODE = "extra_tracking_mode"
+        const val MODE_TASK = "TASK"
+        const val MODE_SOS = "SOS"
+        const val MAX_INITIAL_FIX_AGE_MS = 2 * 60 * 1000L
+        private const val STOP_BACKEND_TIMEOUT_MS = 4000L
         private const val NOTIFICATION_ID = 4040
         private const val CHANNEL_ID = "neighborhero_task_tracking"
 
-        // Observable state for UI components
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
@@ -51,32 +64,127 @@ class HelperLocationService : Service(), LocationListener {
         private val _latestTracking = MutableStateFlow<LiveTrackingDto?>(null)
         val latestTracking: StateFlow<LiveTrackingDto?> = _latestTracking.asStateFlow()
 
+        private val _latestSosTracking = MutableStateFlow<SosLiveLocationDto?>(null)
+        val latestSosTracking: StateFlow<SosLiveLocationDto?> = _latestSosTracking.asStateFlow()
+
         private val _activeTaskId = MutableStateFlow<String?>(null)
         val activeTaskId: StateFlow<String?> = _activeTaskId.asStateFlow()
 
-        fun startTracking(context: Context, taskId: String) {
+        private val _activeMode = MutableStateFlow(MODE_TASK)
+        val activeMode: StateFlow<String> = _activeMode.asStateFlow()
+
+        internal val defaultStopGateway = object : StopTrackingGateway {
+            override suspend fun stopSos(emergencyId: String) {
+                NetworkClient.getService().stopSosLiveLocation(emergencyId)
+            }
+
+            override suspend fun stopTask(taskId: String) {
+                NetworkClient.getService().stopLiveLocation(taskId)
+            }
+        }
+
+        fun hasLocationPermission(context: Context): Boolean {
+            val hasFine = ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val hasCoarse = ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            return hasFine || hasCoarse
+        }
+
+        fun isLocationFresh(
+            locationTimeMs: Long,
+            nowMs: Long = System.currentTimeMillis(),
+            maxAgeMs: Long = MAX_INITIAL_FIX_AGE_MS
+        ): Boolean {
+            if (locationTimeMs <= 0L) return false
+            val ageMs = nowMs - locationTimeMs
+            return ageMs in 0..maxAgeMs
+        }
+
+        internal suspend fun deactivateBackendTrackingSafely(
+            targetId: String?,
+            mode: String,
+            gateway: StopTrackingGateway = defaultStopGateway
+        ): Boolean {
+            if (targetId.isNullOrBlank()) return false
+            return try {
+                withTimeoutOrNull(STOP_BACKEND_TIMEOUT_MS) {
+                    if (mode == MODE_SOS) {
+                        gateway.stopSos(targetId)
+                    } else {
+                        gateway.stopTask(targetId)
+                    }
+                    true
+                } ?: false
+            } catch (e: Exception) {
+                android.util.Log.w("HelperLocationService", "Backend stop-location cleanup handled offline/error: ${e.message}")
+                false
+            }
+        }
+
+        fun startTracking(context: Context, taskId: String): Boolean {
+            if (!hasLocationPermission(context)) {
+                android.util.Log.w("HelperLocationService", "Cannot start task location service: permission revoked.")
+                return false
+            }
             val intent = Intent(context, HelperLocationService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TASK_ID, taskId)
+                putExtra(EXTRA_TRACKING_MODE, MODE_TASK)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ContextCompat.startForegroundService(context, intent)
-            } else {
-                context.startService(intent)
+            return startServiceCompat(context, intent)
+        }
+
+        fun startSosTracking(context: Context, emergencyId: String): Boolean {
+            if (!hasLocationPermission(context)) {
+                android.util.Log.w("HelperLocationService", "Cannot start SOS location service: permission revoked.")
+                return false
+            }
+            val intent = Intent(context, HelperLocationService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_TASK_ID, emergencyId)
+                putExtra(EXTRA_TRACKING_MODE, MODE_SOS)
+            }
+            return startServiceCompat(context, intent)
+        }
+
+        private fun startServiceCompat(context: Context, intent: Intent): Boolean {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (se: SecurityException) {
+                android.util.Log.e("HelperLocationService", "Permission denied starting foreground service: ${se.message}")
+                false
+            } catch (e: Exception) {
+                android.util.Log.e("HelperLocationService", "Failed starting foreground service: ${e.message}")
+                false
             }
         }
 
         fun stopTracking(context: Context) {
+            if (!_isRunning.value) return
             val intent = Intent(context, HelperLocationService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            try {
+                context.startService(intent)
+            } catch (_: Exception) {}
         }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val isStopping = AtomicBoolean(false)
     private var locationManager: LocationManager? = null
     private var currentTaskId: String? = null
+    private var currentMode: String = MODE_TASK
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -89,11 +197,24 @@ class HelperLocationService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                val taskId = intent.getStringExtra(EXTRA_TASK_ID)
-                if (!taskId.isNullOrBlank()) {
-                    currentTaskId = taskId
-                    _activeTaskId.value = taskId
-                    startForegroundTracking(taskId)
+                // Verify location permission before calling startForeground(..., FOREGROUND_SERVICE_TYPE_LOCATION)
+                if (!hasLocationPermission(this)) {
+                    android.util.Log.w("HelperLocationService", "Location permission missing on ACTION_START; aborting service start.")
+                    _isRunning.value = false
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val targetId = intent.getStringExtra(EXTRA_TASK_ID)
+                val mode = intent.getStringExtra(EXTRA_TRACKING_MODE) ?: MODE_TASK
+                if (!targetId.isNullOrBlank()) {
+                    isStopping.set(false)
+                    currentTaskId = targetId
+                    currentMode = mode
+                    _activeTaskId.value = targetId
+                    _activeMode.value = mode
+                    startForegroundTracking(mode)
+                } else {
+                    stopSelf()
                 }
             }
             ACTION_STOP -> {
@@ -103,16 +224,34 @@ class HelperLocationService : Service(), LocationListener {
         return START_NOT_STICKY
     }
 
-    private fun startForegroundTracking(taskId: String) {
-        val notification = buildTrackingNotification("Sharing live GPS location with requester")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
+    private fun startForegroundTracking(mode: String) {
+        if (!hasLocationPermission(this)) {
+            _isRunning.value = false
+            stopSelf()
+            return
+        }
+
+        val initialText = if (mode == MODE_SOS) {
+            "Sharing live GPS location for SOS emergency"
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            "Sharing live GPS location with requester"
+        }
+        val notification = buildTrackingNotification(initialText)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (se: SecurityException) {
+            android.util.Log.e("HelperLocationService", "Foreground location service blocked by OS permission check: ${se.message}")
+            _isRunning.value = false
+            stopSelf()
+            return
         }
 
         _isRunning.value = true
@@ -121,7 +260,10 @@ class HelperLocationService : Service(), LocationListener {
 
     @SuppressLint("MissingPermission")
     private fun registerLocationListener() {
-        val lm = locationManager ?: return
+        val lm = locationManager ?: run {
+            stopTrackingInternal()
+            return
+        }
 
         val hasFine = ContextCompat.checkSelfPermission(
             this,
@@ -138,8 +280,8 @@ class HelperLocationService : Service(), LocationListener {
         }
 
         try {
-            // Check last known location first for immediate initial position
-            val lastGps = if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            // Only use cached lastKnownLocation if fresh (<= 2 minutes); never upload stale coordinates
+            val lastGps = if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
             } else null
             val lastNetwork = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
@@ -152,35 +294,55 @@ class HelperLocationService : Service(), LocationListener {
                 else -> lastNetwork
             }
 
-            if (bestLast != null) {
+            if (bestLast != null && isLocationFresh(bestLast.time)) {
                 onLocationChanged(bestLast)
+            } else if (bestLast != null) {
+                android.util.Log.i("HelperLocationService", "Discarded stale lastKnownLocation; waiting for fresh GPS fix.")
             }
 
-            // Register continuous updates: 3000ms (3s), 1 meter distance threshold
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            var registeredAny = false
+            if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 lm.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     3000L,
                     1.0f,
-                    this
+                    this,
+                    Looper.getMainLooper()
                 )
+                registeredAny = true
             }
             if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 lm.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
                     4000L,
                     2.0f,
-                    this
+                    this,
+                    Looper.getMainLooper()
                 )
+                registeredAny = true
             }
+
+            if (!registeredAny) {
+                updateNotification("Waiting for device GPS to be enabled")
+            }
+        } catch (se: SecurityException) {
+            android.util.Log.e("HelperLocationService", "Location permission revoked while registering updates: ${se.message}")
+            stopTrackingInternal()
         } catch (e: Exception) {
             android.util.Log.e("HelperLocationService", "Failed to register location updates: ${e.message}")
         }
     }
 
     override fun onLocationChanged(location: Location) {
+        if (isStopping.get()) return
+        if (!isLocationFresh(location.time)) {
+            android.util.Log.d("HelperLocationService", "Skipping outdated location callback")
+            return
+        }
+
         _currentLocation.value = location
-        val taskId = currentTaskId ?: return
+        val targetId = currentTaskId ?: return
+        val mode = currentMode
 
         serviceScope.launch {
             try {
@@ -192,23 +354,37 @@ class HelperLocationService : Service(), LocationListener {
                     heading = if (location.hasBearing()) location.bearing.toDouble() else null
                 )
 
-                val response = NetworkClient.getService().updateLiveLocation(taskId, dto)
-                if (response.isSuccessful && response.body()?.success == true) {
-                    val tracking = response.body()!!.data
-                    _latestTracking.value = tracking
+                if (mode == MODE_SOS) {
+                    val response = NetworkClient.getService().updateSosLiveLocation(targetId, dto)
+                    if (response.isSuccessful && response.body()?.success == true) {
+                        val tracking = response.body()!!.data
+                        _latestSosTracking.value = tracking
+                        val etaStr = if (tracking?.etaMinutes != null && tracking.etaMinutes > 0) {
+                            " • ETA ~${tracking.etaMinutes} min"
+                        } else ""
+                        val distStr = if (tracking?.distanceKm != null) {
+                            " • ${tracking.distanceKm} km away"
+                        } else ""
+                        updateNotification("SOS Live Tracking$distStr$etaStr")
+                    } else if (response.code() == 400 || response.code() == 403 || response.code() == 404) {
+                        stopTrackingInternal()
+                    }
+                } else {
+                    val response = NetworkClient.getService().updateLiveLocation(targetId, dto)
+                    if (response.isSuccessful && response.body()?.success == true) {
+                        val tracking = response.body()!!.data
+                        _latestTracking.value = tracking
 
-                    // Update notification with distance/ETA if available
-                    val etaStr = if (tracking?.etaMinutes != null && tracking.etaMinutes > 0) {
-                        " • ETA ~${tracking.etaMinutes} min"
-                    } else ""
-                    val distStr = if (tracking?.distanceMiles != null) {
-                        " • ${tracking.distanceMiles} mi away"
-                    } else ""
-                    val statusText = "En route to requester$distStr$etaStr"
-                    updateNotification(statusText)
-                } else if (response.code() == 400 || response.code() == 403 || response.code() == 404) {
-                    // Task finished or no longer IN_PROGRESS
-                    stopTrackingInternal()
+                        val etaStr = if (tracking?.etaMinutes != null && tracking.etaMinutes > 0) {
+                            " • ETA ~${tracking.etaMinutes} min"
+                        } else ""
+                        val distStr = if (tracking?.distanceMiles != null) {
+                            " • ${tracking.distanceMiles} mi away"
+                        } else ""
+                        updateNotification("En route to requester$distStr$etaStr")
+                    } else if (response.code() == 400 || response.code() == 403 || response.code() == 404) {
+                        stopTrackingInternal()
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("HelperLocationService", "Failed to push live location: ${e.message}")
@@ -275,27 +451,33 @@ class HelperLocationService : Service(), LocationListener {
     }
 
     private fun stopTrackingInternal() {
+        // Prevent duplicate stop requests from racing
+        if (!isStopping.compareAndSet(false, true)) return
+
         try {
             locationManager?.removeUpdates(this)
         } catch (_: Exception) {}
 
-        val taskId = currentTaskId
-        if (!taskId.isNullOrBlank()) {
-            serviceScope.launch {
-                try {
-                    NetworkClient.getService().stopLiveLocation(taskId)
-                } catch (_: Exception) {}
-            }
-        }
+        val targetId = currentTaskId
+        val mode = currentMode
 
         _isRunning.value = false
         _currentLocation.value = null
         _latestTracking.value = null
+        _latestSosTracking.value = null
         _activeTaskId.value = null
         currentTaskId = null
 
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+
+        // Complete bounded backend stop-location cleanup BEFORE calling stopSelf()
+        serviceScope.launch {
+            try {
+                deactivateBackendTrackingSafely(targetId, mode)
+            } finally {
+                stopSelf()
+            }
+        }
     }
 
     override fun onProviderEnabled(provider: String) {}
@@ -308,7 +490,12 @@ class HelperLocationService : Service(), LocationListener {
         try {
             locationManager?.removeUpdates(this)
         } catch (_: Exception) {}
-        serviceScope.cancel()
         _isRunning.value = false
+        if (isStopping.get()) {
+            // Cleanup stop call has already completed before stopSelf(), or OS killed service
+            serviceScope.cancel()
+        } else {
+            serviceScope.cancel()
+        }
     }
 }

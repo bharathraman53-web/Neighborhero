@@ -15,5 +15,7 @@ enum class NotificationType {
     NEW_MESSAGE,
     TASK_UPDATE,
     SAFETY_ALERT,
-    COMMUNITY_NEWS
+    COMMUNITY_NEWS,
+    SOS_EMERGENCY,
+    SOS_RESPONDING
 }

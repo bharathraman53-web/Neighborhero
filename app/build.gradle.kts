@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -20,7 +21,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            val devLanHost = (project.findProperty("neighborhero.devLanIp") as? String)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "172.23.48.169"
+            buildConfigField("String", "DEFAULT_DEV_HOST", "\"$devLanHost\"")
+            buildConfigField("String", "PRODUCTION_BASE_URL", "\"https://api.neighborhero.org/api/\"")
+        }
         release {
+            buildConfigField("String", "DEFAULT_DEV_HOST", "\"\"")
+            buildConfigField("String", "PRODUCTION_BASE_URL", "\"https://api.neighborhero.org/api/\"")
             optimization {
                 enable = false
             }
@@ -32,6 +43,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -62,6 +74,8 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.osmdroid.android)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment.ktx)
+    implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -15,10 +15,28 @@ set_error_handler(function (int $errno, string $errstr, string $errfile, int $er
     throw new ErrorException($errstr, 0, $errno, $errfile, $errline);
 });
 
-// Centralized fatal exception handler
+// Centralized fatal exception handler — never leak internal SQL, file paths, or stack traces
 set_exception_handler(function (Throwable $e): void {
-    $status = ($e->getCode() >= 400 && $e->getCode() <= 599) ? (int)$e->getCode() : 500;
-    Response::error($e->getMessage(), $status);
+    $rawCode = (int)$e->getCode();
+    $isClientDomainError = ($rawCode >= 400 && $rawCode < 500)
+        && !($e instanceof PDOException)
+        && !($e instanceof ErrorException)
+        && !($e instanceof Error);
+
+    error_log(sprintf(
+        "[NeighborHero API Error] %s: %s in %s:%d",
+        get_class($e),
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine()
+    ));
+
+    if ($isClientDomainError) {
+        Response::error($e->getMessage(), $rawCode);
+    }
+
+    $status = ($rawCode >= 500 && $rawCode <= 599) ? $rawCode : 500;
+    Response::error('An internal server error occurred. Please try again later.', $status);
 });
 
 // Load configuration
@@ -36,4 +54,3 @@ $routesDefinition($router);
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 $router->dispatch($method, $uri);
-

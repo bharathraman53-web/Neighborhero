@@ -51,6 +51,16 @@ class TaskViewModel(
     private val _evidenceError = MutableStateFlow<String?>(null)
     val evidenceError: StateFlow<String?> = _evidenceError.asStateFlow()
 
+    val taskHistory = requestRepository.taskHistory
+    val isLoadingHistory = requestRepository.isLoadingHistory
+    val historyError = requestRepository.historyError
+
+    fun fetchTaskHistory(currentUserId: String? = null) {
+        viewModelScope.launch {
+            requestRepository.fetchTaskHistory(currentUserId)
+        }
+    }
+
     fun clearError() {
         _evidenceError.value = null
     }
@@ -248,10 +258,12 @@ class TaskViewModel(
                         taskId,
                         VerifyCompletionDto(rating = rating, feedback = feedback)
                     )
+                    // Sync requester profile from server (requester receives 0 points;
+                    // the backend awards 150 community points exclusively to the helper).
+                    userRepository.fetchProfile()
                 } catch (_: Exception) {}
             }
         }
-        userRepository.addPoints(150)
     }
 
     // --- Live Helper Tracking State & Methods ---

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -226,8 +225,16 @@ fun VerifyTaskCompletionScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Evidence Photo Frame
-                    if (!evidence?.proofPhotoUrl.isNullOrBlank()) {
+                    // Evidence Photo Frame (loaded via participant-authorized backend endpoint)
+                    val evidenceUrl = evidence?.proofPhotoUrl?.let { raw ->
+                        val taskId = task?.id
+                        if (!taskId.isNullOrBlank() && !raw.startsWith("http://") && !raw.startsWith("https://")) {
+                            "api/tasks/$taskId/evidence/photo"
+                        } else {
+                            raw
+                        }
+                    }
+                    if (!evidenceUrl.isNullOrBlank()) {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -238,7 +245,7 @@ fun VerifyTaskCompletionScreen(
                             border = BorderStroke(1.dp, GlassTheme.chipBorder)
                         ) {
                             NetworkImage(
-                                url = evidence?.proofPhotoUrl,
+                                url = evidenceUrl,
                                 modifier = Modifier.fillMaxSize(),
                                 contentDescription = "Completed Work Evidence Photo"
                             ) {
@@ -367,33 +374,6 @@ fun VerifyTaskCompletionScreen(
                                     color = GlassTheme.textMuted
                                 )
                             }
-
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = GlassTheme.statusBadgeBg,
-                                border = BorderStroke(1.dp, GlassTheme.statusBadgeText.copy(alpha = 0.35f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.Verified,
-                                        contentDescription = null,
-                                        tint = GlassTheme.statusBadgeText,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        "Verified",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = GlassTheme.statusBadgeText
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -500,7 +480,7 @@ fun VerifyTaskCompletionScreen(
 
                 Box(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                     BlackPillButton(
-                        text = if (isRequester) "Confirm & Release Verification (+150 pts)" else "Requester Only",
+                        text = if (isRequester) "Confirm & Award Helper (+150 pts)" else "Requester Only",
                         icon = Icons.Default.CheckCircle,
                         onClick = {
                             if (isRequester) {

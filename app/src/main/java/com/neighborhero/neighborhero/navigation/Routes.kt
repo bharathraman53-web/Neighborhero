@@ -41,6 +41,15 @@ object Routes {
     const val HELPER_LEADERBOARD = "helper_leaderboard"
     const val SETTINGS_AND_PRIVACY = "settings_and_privacy"
     const val CHANGE_PASSWORD = "change_password"
+    const val SOS_EMERGENCY = "sos_emergency"
+    const val SOS_EMERGENCY_DETAILS = "sos_emergency_details"
+    const val SOS_EMERGENCY_DETAILS_PARAM = "sos_emergency_details/{emergencyId}"
+    const val SOS_TRACKING = "sos_tracking"
+    const val SOS_TRACKING_PARAM = "sos_tracking/{emergencyId}"
+
+    fun sosEmergency() = SOS_EMERGENCY
+    fun sosEmergencyDetails(emergencyId: String) = "sos_emergency_details/$emergencyId"
+    fun sosTracking(emergencyId: String) = "sos_tracking/$emergencyId"
 
     fun helpRequestDetails(requestId: String) = "help_request_details/$requestId"
     fun helperProfile(helperId: String) = "helper_profile/$helperId"

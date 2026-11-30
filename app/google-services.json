@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "811241078937",
+    "project_id": "neighborhero-b8889",
+    "storage_bucket": "neighborhero-b8889.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:811241078937:android:b79961b692899cbee4b808",
+        "android_client_info": {
+          "package_name": "com.neighborhero.neighborhero"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnf0Gg6gYizdBg-ibcVsCLuunc7vVdfrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

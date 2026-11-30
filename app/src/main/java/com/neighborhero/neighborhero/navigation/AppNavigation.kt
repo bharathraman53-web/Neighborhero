@@ -5,8 +5,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -14,8 +16,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.neighborhero.neighborhero.MainActivity
 import com.neighborhero.neighborhero.data.model.NotificationType
 import com.neighborhero.neighborhero.data.model.RequestStatus
 import com.neighborhero.neighborhero.data.network.NetworkClient
@@ -39,6 +43,9 @@ import com.neighborhero.neighborhero.feature.requests.MyRequestsScreen
 import com.neighborhero.neighborhero.feature.requests.NearbyRequestsScreen
 import com.neighborhero.neighborhero.feature.settings.ChangePasswordScreen
 import com.neighborhero.neighborhero.feature.settings.SettingsAndPrivacyScreen
+import com.neighborhero.neighborhero.feature.sos.SOSTrackingScreen
+import com.neighborhero.neighborhero.feature.sos.SosEmergencyDetailsScreen
+import com.neighborhero.neighborhero.feature.sos.SosEmergencyScreen
 import com.neighborhero.neighborhero.feature.task.ActiveTaskScreen
 import com.neighborhero.neighborhero.feature.task.ConfirmTaskStartScreen
 import com.neighborhero.neighborhero.feature.task.MyAcceptedTasksScreen
@@ -53,6 +60,7 @@ import com.neighborhero.neighborhero.viewmodel.ChatViewModel
 import com.neighborhero.neighborhero.viewmodel.HelpRequestViewModel
 import com.neighborhero.neighborhero.viewmodel.HelperViewModel
 import com.neighborhero.neighborhero.viewmodel.HomeViewModel
+import com.neighborhero.neighborhero.viewmodel.SosEmergencyViewModel
 import com.neighborhero.neighborhero.viewmodel.TaskViewModel
 
 private fun navigateTopLevel(navController: NavHostController, route: String) {
@@ -73,7 +81,10 @@ fun AppNavigation(
     helperViewModel: HelperViewModel = viewModel(),
     chatViewModel: ChatViewModel = viewModel(),
     taskViewModel: TaskViewModel = viewModel(),
-    authViewModel: AuthViewModel = viewModel()
+    authViewModel: AuthViewModel = viewModel(),
+    sosViewModel: SosEmergencyViewModel = viewModel(),
+    pendingSosDeepLink: MainActivity.SosDeepLink? = null,
+    onConsumePendingSos: () -> Unit = {}
 ) {
     val currentUser by homeViewModel.currentUser.collectAsState()
     val requests by requestViewModel.requests.collectAsState()
@@ -82,8 +93,71 @@ fun AppNavigation(
     val chatMessages by chatViewModel.messages.collectAsState()
     val notifications by homeViewModel.notifications.collectAsState()
     val selectedLocation by homeViewModel.selectedLocation.collectAsState()
+    val myActiveSos by sosViewModel.myActiveEmergency.collectAsState()
     val unreadNotificationCount = remember(notifications) { notifications.count { !it.isRead } }
     val coroutineScope = rememberCoroutineScope()
+
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoutePattern = currentBackStackEntry?.destination?.route
+
+    fun resolveSosRoute(dl: MainActivity.SosDeepLink): String {
+        val uid = currentUser.id.ifBlank { com.neighborhero.neighborhero.data.network.SessionManager.getUserId().orEmpty() }
+        return SosDeepLinkRouter.resolveSosRoute(dl, myActiveSos, uid)
+    }
+
+    fun navigateToSosSafely(dl: MainActivity.SosDeepLink) {
+        val existingId = navController.currentBackStackEntry?.arguments?.getString("emergencyId")
+        val onSosScreenForSameId = SosDeepLinkRouter.isOnSosScreenForSameId(
+            currentRoutePattern = currentRoutePattern,
+            currentEmergencyIdArg = existingId,
+            targetEmergencyId = dl.emergencyId
+        )
+
+        if (onSosScreenForSameId) {
+            sosViewModel.loadEmergencyDetails(dl.emergencyId, silent = true)
+            sosViewModel.fetchSosLiveLocation(dl.emergencyId)
+        } else {
+            val dest = resolveSosRoute(dl)
+            navController.navigate(dest) {
+                launchSingleTop = true
+            }
+        }
+        onConsumePendingSos()
+    }
+
+    fun navigateAfterAuth(dashboardTarget: String, popUpRoute: String) {
+        homeViewModel.refreshDashboard()
+        sosViewModel.loadMyActiveEmergency()
+        val uid = currentUser.id.ifBlank { com.neighborhero.neighborhero.data.network.SessionManager.getUserId().orEmpty() }
+        val dl = pendingSosDeepLink
+        val plan = SosDeepLinkRouter.planPostAuthNavigation(
+            dashboardTarget = dashboardTarget,
+            pendingDeepLink = dl,
+            activeSos = myActiveSos,
+            currentUserId = uid,
+            alreadyNavigatedFromAuth = false
+        ) ?: return
+
+        navController.navigate(plan.dashboardRoute) {
+            popUpTo(popUpRoute) { inclusive = true }
+            launchSingleTop = true
+        }
+        if (plan.sosRoute != null && dl != null) {
+            navController.navigate(plan.sosRoute) {
+                launchSingleTop = true
+            }
+            onConsumePendingSos()
+        }
+    }
+
+    // Handle notification taps arriving while app is already open or brought from background
+    val authRoutes = SosDeepLinkRouter.authRoutes
+    LaunchedEffect(pendingSosDeepLink?.eventId, currentRoutePattern) {
+        val dl = pendingSosDeepLink
+        if (dl != null && currentRoutePattern != null && currentRoutePattern !in authRoutes) {
+            navigateToSosSafely(dl)
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -92,12 +166,10 @@ fun AppNavigation(
         // 0. Splash Screen (Official Brand Logo & Session Routing)
         composable(Routes.SPLASH) {
             SplashScreen(
+                hasPendingDeepLink = pendingSosDeepLink != null,
                 onNavigateToDashboard = { isHelper ->
-                    homeViewModel.refreshDashboard()
                     val target = if (isHelper) Routes.NEARBY_REQUESTS else Routes.HOME
-                    navController.navigate(target) {
-                        popUpTo(Routes.SPLASH) { inclusive = true }
-                    }
+                    navigateAfterAuth(target, Routes.SPLASH)
                 },
                 onNavigateToLogin = {
                     navController.navigate(Routes.LOGIN) {
@@ -137,24 +209,26 @@ fun AppNavigation(
         composable(Routes.LOGIN) {
             val isLoggedIn by authViewModel.isLoggedIn.collectAsState()
             val authError by authViewModel.authError.collectAsState()
+            var hasNavigatedFromLogin by remember { mutableStateOf(false) }
+
+            fun navigateFromLoginOnce() {
+                if (hasNavigatedFromLogin) return
+                val currentDest = navController.currentBackStackEntry?.destination?.route
+                if (currentDest != Routes.LOGIN) return
+                hasNavigatedFromLogin = true
+                val role = authViewModel.getUserRole()
+                val target = if (role.equals("helper", ignoreCase = true)) Routes.NEARBY_REQUESTS else Routes.HOME
+                navigateAfterAuth(target, Routes.WELCOME)
+            }
+
             LaunchedEffect(isLoggedIn) {
                 if (isLoggedIn) {
-                    homeViewModel.refreshDashboard()
-                    val role = authViewModel.getUserRole()
-                    val target = if (role.equals("helper", ignoreCase = true)) Routes.NEARBY_REQUESTS else Routes.HOME
-                    navController.navigate(target) {
-                        popUpTo(Routes.WELCOME) { inclusive = true }
-                    }
+                    navigateFromLoginOnce()
                 }
             }
             LoginScreen(
                 onLoginSuccess = {
-                    homeViewModel.refreshDashboard()
-                    val role = authViewModel.getUserRole()
-                    val target = if (role.equals("helper", ignoreCase = true)) Routes.NEARBY_REQUESTS else Routes.HOME
-                    navController.navigate(target) {
-                        popUpTo(Routes.WELCOME) { inclusive = true }
-                    }
+                    navigateFromLoginOnce()
                 },
                 onLoginSubmit = { email, pass ->
                     authViewModel.login(email, pass)
@@ -165,14 +239,9 @@ fun AppNavigation(
                 },
                 onBiometricAuthSuccess = { token ->
                     val ctx = navController.context
-                    authViewModel.loginWithBiometricToken(token) { success, errorMsg ->
+                    authViewModel.loginWithBiometricToken(token) { success, _ ->
                         if (success) {
-                            homeViewModel.refreshDashboard()
-                            val role = authViewModel.getUserRole()
-                            val target = if (role.equals("helper", ignoreCase = true)) Routes.NEARBY_REQUESTS else Routes.HOME
-                            navController.navigate(target) {
-                                popUpTo(Routes.WELCOME) { inclusive = true }
-                            }
+                            navigateFromLoginOnce()
                         } else {
                             // Backend rejected token (expired or revoked); invalidate biometric prefs
                             com.neighborhero.neighborhero.security.BiometricAuthManager.disableBiometricLogin(ctx)
@@ -248,9 +317,7 @@ fun AppNavigation(
                     val role = if (skills.isNotEmpty()) "helper" else "requester"
                     authViewModel.setUserRole(role)
                     val target = if (role == "helper") Routes.NEARBY_REQUESTS else Routes.HOME
-                    navController.navigate(target) {
-                        popUpTo(Routes.WELCOME) { inclusive = true }
-                    }
+                    navigateAfterAuth(target, Routes.WELCOME)
                 },
                 onProfileCompletedWithPhoto = { name, neighborhood, bio, skills, photoBytes, mime, filename ->
                     if (photoBytes != null && photoBytes.isNotEmpty()) {
@@ -263,20 +330,23 @@ fun AppNavigation(
                     val role = if (skills.isNotEmpty()) "helper" else "requester"
                     authViewModel.setUserRole(role)
                     val target = if (role == "helper") Routes.NEARBY_REQUESTS else Routes.HOME
-                    navController.navigate(target) {
-                        popUpTo(Routes.WELCOME) { inclusive = true }
-                    }
+                    navigateAfterAuth(target, Routes.WELCOME)
                 }
             )
         }
 
         // 6. Home
         composable(Routes.HOME) {
+            LaunchedEffect(Unit) {
+                sosViewModel.loadMyActiveEmergency()
+            }
             HomeScreen(
                 requests = requests,
                 helpers = helpers,
+                currentUserId = currentUser.id,
                 selectedLocation = selectedLocation,
                 unreadNotificationCount = unreadNotificationCount,
+                activeSosEmergency = myActiveSos,
                 onLocationChange = { loc, lat, lng ->
                     homeViewModel.updateSelectedLocation(loc, lat, lng)
                 },
@@ -284,12 +354,21 @@ fun AppNavigation(
                 onHelperClick = { helper -> navController.navigate(Routes.helperProfile(helper.id)) },
                 onCreateRequestClick = { navController.navigate(Routes.CREATE_REQUEST) },
                 onActiveTaskClick = { activeTask ->
-                    val taskId = activeTask?.id ?: requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS }?.id
-                    if (taskId != null) {
-                        navController.navigate(Routes.activeTask(taskId))
-                    } else {
-                        navController.navigate(Routes.ACTIVE_TASK)
+                    if (activeTask != null) {
+                        navController.navigate(Routes.activeTask(activeTask.id))
                     }
+                },
+                onActiveSosClick = { activeSos ->
+                    val uid = currentUser.id.ifBlank { com.neighborhero.neighborhero.data.network.SessionManager.getUserId() ?: "" }
+                    val dest = if (activeSos.requesterId == uid && uid.isNotBlank()) {
+                        Routes.sosTracking(activeSos.id)
+                    } else {
+                        Routes.sosEmergencyDetails(activeSos.id)
+                    }
+                    navController.navigate(dest) { launchSingleTop = true }
+                },
+                onSosClick = {
+                    navController.navigate(Routes.SOS_EMERGENCY) { launchSingleTop = true }
                 },
                 onNavigate = { route -> navigateTopLevel(navController, route) }
             )
@@ -310,7 +389,7 @@ fun AppNavigation(
             arguments = listOf(navArgument("requestId") { type = NavType.StringType })
         ) { backStackEntry ->
             val reqId = backStackEntry.arguments?.getString("requestId")
-            val req = requestViewModel.getRequest(reqId) ?: requests.firstOrNull { it.id == reqId } ?: requests.firstOrNull()
+            val req = requestViewModel.getRequest(reqId) ?: requests.firstOrNull { it.id == reqId }
             val isAccepting by requestViewModel.isAccepting.collectAsState()
             val acceptError by requestViewModel.acceptError.collectAsState()
             val acceptSuccess by requestViewModel.acceptSuccess.collectAsState()
@@ -327,6 +406,18 @@ fun AppNavigation(
                 successMessage = acceptSuccess,
                 onDismissError = { requestViewModel.clearAcceptStatus() },
                 onBackClick = { navController.popBackStack() },
+                onDeclineClick = {
+                    if (req != null) {
+                        requestViewModel.declineRequest(req.id) { success, err ->
+                            if (success) {
+                                android.widget.Toast.makeText(navController.context, "Request declined.", android.widget.Toast.LENGTH_SHORT).show()
+                                navController.popBackStack()
+                            } else {
+                                android.widget.Toast.makeText(navController.context, err ?: "Failed to decline", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                },
                 onAcceptClick = {
                     if (req != null) {
                         val isReqOwner = (currentUser.id.isNotBlank() && currentUser.id == req.requesterId) ||
@@ -365,7 +456,7 @@ fun AppNavigation(
                     if (req != null) {
                         val isUserRequester = (currentUser.id.isNotBlank() && currentUser.id == req.requesterId) ||
                                 (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(req.requesterName, ignoreCase = true))
-                        val targetRecipientId = if (isUserRequester) req.assignedHelperId else (req.requesterId ?: req.requesterName)
+                        val targetRecipientId = if (isUserRequester) req.assignedHelperId else req.requesterId
                         val targetRecipientName = if (isUserRequester) (req.assignedHelperName ?: "Assigned Helper") else req.requesterName
                         if (!targetRecipientId.isNullOrBlank()) {
                             navController.navigate(
@@ -402,6 +493,16 @@ fun AppNavigation(
                     successMessage = acceptSuccess,
                     onDismissError = { requestViewModel.clearAcceptStatus() },
                     onBackClick = { navController.popBackStack() },
+                    onDeclineClick = {
+                        requestViewModel.declineRequest(req.id) { success, err ->
+                            if (success) {
+                                android.widget.Toast.makeText(navController.context, "Request declined.", android.widget.Toast.LENGTH_SHORT).show()
+                                navController.popBackStack()
+                            } else {
+                                android.widget.Toast.makeText(navController.context, err ?: "Failed to decline", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                     onFindHelpersClick = { reqId ->
                         navController.navigate(Routes.recommendedHelpers(reqId))
                     },
@@ -438,7 +539,7 @@ fun AppNavigation(
                     onChatClick = {
                         val isUserRequester = (currentUser.id.isNotBlank() && currentUser.id == req.requesterId) ||
                                 (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(req.requesterName, ignoreCase = true))
-                        val targetRecipientId = if (isUserRequester) req.assignedHelperId else (req.requesterId ?: req.requesterName)
+                        val targetRecipientId = if (isUserRequester) req.assignedHelperId else req.requesterId
                         val targetRecipientName = if (isUserRequester) (req.assignedHelperName ?: "Assigned Helper") else req.requesterName
                         if (!targetRecipientId.isNullOrBlank()) {
                             navController.navigate(
@@ -488,6 +589,67 @@ fun AppNavigation(
                 errorMessage = createError,
                 onDismissError = { requestViewModel.clearCreateStatus() },
                 onBackClick = { navController.popBackStack() },
+                onPublishToCommunity = { title, cat, desc, time, loc, lat, lng ->
+                    requestViewModel.createRequest(
+                        title = title,
+                        category = cat,
+                        description = desc,
+                        time = time,
+                        location = loc,
+                        assignedHelperId = null,
+                        assignedHelperName = null,
+                        targetHelperId = null,
+                        targetHelperName = null,
+                        latitude = lat,
+                        longitude = lng,
+                        onDone = { success, createdRequest, err ->
+                            if (success && createdRequest != null) {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    "Published to community helpers.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                navController.navigate(Routes.helpRequestDetails(createdRequest.id)) {
+                                    popUpTo(Routes.HOME)
+                                }
+                            } else {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    err ?: "Failed to publish request",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                },
+                onFindRecommendedHelper = { title, cat, desc, time, loc, lat, lng ->
+                    requestViewModel.createRequest(
+                        title = title,
+                        category = cat,
+                        description = desc,
+                        time = time,
+                        location = loc,
+                        assignedHelperId = null,
+                        assignedHelperName = null,
+                        targetHelperId = null,
+                        targetHelperName = null,
+                        latitude = lat,
+                        longitude = lng,
+                        onDone = { success, createdRequest, err ->
+                            if (success && createdRequest != null) {
+                                navController.navigate(Routes.recommendedHelpers(createdRequest.id)) {
+                                    popUpTo(Routes.HOME)
+                                }
+                            } else {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    err ?: "Failed to create request",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                },
                 onSubmitRequest = { title, cat, desc, time, loc, lat, lng ->
                     requestViewModel.createRequest(
                         title = title,
@@ -501,7 +663,7 @@ fun AppNavigation(
                         targetHelperName = targetHelperName,
                         latitude = lat,
                         longitude = lng,
-                        onDone = { success, createdRequest, _ ->
+                        onDone = { success, createdRequest, err ->
                             if (success && createdRequest != null) {
                                 if (!targetHelperName.isNullOrBlank()) {
                                     android.widget.Toast.makeText(
@@ -513,6 +675,12 @@ fun AppNavigation(
                                 navController.navigate(Routes.helpRequestDetails(createdRequest.id)) {
                                     popUpTo(Routes.HOME)
                                 }
+                            } else {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    err ?: "Failed to create request",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                     )
@@ -533,6 +701,55 @@ fun AppNavigation(
                 errorMessage = createError,
                 onDismissError = { requestViewModel.clearCreateStatus() },
                 onBackClick = { navController.popBackStack() },
+                onPublishToCommunity = { title, cat, desc, time, loc, lat, lng ->
+                    requestViewModel.createRequest(
+                        title = title,
+                        category = cat,
+                        description = desc,
+                        time = time,
+                        location = loc,
+                        assignedHelperId = null,
+                        assignedHelperName = null,
+                        targetHelperId = null,
+                        targetHelperName = null,
+                        latitude = lat,
+                        longitude = lng,
+                        onDone = { success, createdRequest, _ ->
+                            if (success && createdRequest != null) {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    "Published to community helpers.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                navController.navigate(Routes.helpRequestDetails(createdRequest.id)) {
+                                    popUpTo(Routes.HOME)
+                                }
+                            }
+                        }
+                    )
+                },
+                onFindRecommendedHelper = { title, cat, desc, time, loc, lat, lng ->
+                    requestViewModel.createRequest(
+                        title = title,
+                        category = cat,
+                        description = desc,
+                        time = time,
+                        location = loc,
+                        assignedHelperId = null,
+                        assignedHelperName = null,
+                        targetHelperId = null,
+                        targetHelperName = null,
+                        latitude = lat,
+                        longitude = lng,
+                        onDone = { success, createdRequest, _ ->
+                            if (success && createdRequest != null) {
+                                navController.navigate(Routes.recommendedHelpers(createdRequest.id)) {
+                                    popUpTo(Routes.HOME)
+                                }
+                            }
+                        }
+                    )
+                },
                 onSubmitRequest = { title, cat, desc, time, loc, lat, lng ->
                     requestViewModel.createRequest(
                         title = title,
@@ -540,10 +757,19 @@ fun AppNavigation(
                         description = desc,
                         time = time,
                         location = loc,
+                        assignedHelperId = null,
+                        assignedHelperName = null,
+                        targetHelperId = null,
+                        targetHelperName = null,
                         latitude = lat,
                         longitude = lng,
                         onDone = { success, createdRequest, _ ->
                             if (success && createdRequest != null) {
+                                android.widget.Toast.makeText(
+                                    navController.context,
+                                    "Published to community helpers.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                                 navController.navigate(Routes.helpRequestDetails(createdRequest.id)) {
                                     popUpTo(Routes.HOME)
                                 }
@@ -591,7 +817,9 @@ fun AppNavigation(
                                     "Request sent to ${helper.name}.",
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
-                                navController.popBackStack()
+                                navController.navigate(Routes.helpRequestDetails(reqId)) {
+                                    popUpTo(Routes.HOME)
+                                }
                             } else {
                                 android.widget.Toast.makeText(
                                     navController.context,
@@ -702,6 +930,9 @@ fun AppNavigation(
             val chatMsgs by chatViewModel.messages.collectAsState()
             val isSendingMsg by chatViewModel.isSending.collectAsState()
             val activeName by chatViewModel.recipientName.collectAsState()
+            val activeConvId by chatViewModel.activeConversationId.collectAsState()
+            val activeRecId by chatViewModel.activeRecipientId.collectAsState()
+            val sendError by chatViewModel.sendError.collectAsState()
 
             LaunchedEffect(convId, recId) {
                 chatViewModel.openConversation(convId, recId, recName)
@@ -709,13 +940,20 @@ fun AppNavigation(
 
             ChatScreen(
                 messages = chatMsgs,
-                onSendMessage = { text -> chatViewModel.sendMessage(text, convId, recId) },
+                onSendMessage = { text ->
+                    chatViewModel.sendMessage(
+                        text = text,
+                        conversationId = convId ?: activeConvId,
+                        recipientId = recId ?: activeRecId
+                    )
+                },
                 onBackClick = {
                     chatViewModel.stopPolling()
                     navController.popBackStack()
                 },
                 recipientName = recName ?: activeName,
-                isSending = isSendingMsg
+                isSending = isSendingMsg,
+                sendError = sendError
             )
         }
 
@@ -723,6 +961,13 @@ fun AppNavigation(
             val chatMsgs by chatViewModel.messages.collectAsState()
             val isSendingMsg by chatViewModel.isSending.collectAsState()
             val activeName by chatViewModel.recipientName.collectAsState()
+            val conversations by chatViewModel.conversations.collectAsState()
+            val isLoadingConvs by chatViewModel.isLoadingConversations.collectAsState()
+
+            LaunchedEffect(Unit) {
+                chatViewModel.stopPolling()
+                chatViewModel.fetchConversations()
+            }
 
             ChatScreen(
                 messages = chatMsgs,
@@ -732,7 +977,19 @@ fun AppNavigation(
                     navController.popBackStack()
                 },
                 recipientName = activeName,
-                isSending = isSendingMsg
+                isSending = isSendingMsg,
+                isInboxMode = true,
+                conversations = conversations,
+                isLoadingConversations = isLoadingConvs,
+                onConversationClick = { conv ->
+                    navController.navigate(
+                        Routes.chat(
+                            conversationId = conv.id,
+                            recipientId = conv.partnerId,
+                            recipientName = conv.partnerName
+                        )
+                    )
+                }
             )
         }
 
@@ -742,7 +999,7 @@ fun AppNavigation(
             arguments = listOf(navArgument("taskId") { type = NavType.StringType })
         ) { backStackEntry ->
             val taskId = backStackEntry.arguments?.getString("taskId")
-            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId } ?: requests.firstOrNull() ?: requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS }
+            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId }
             val isLocationSharingActive by taskViewModel.isSharingLocation.collectAsState()
             val context = LocalContext.current
 
@@ -753,7 +1010,7 @@ fun AppNavigation(
                 onChatClick = {
                     val isReqOwner = (currentUser.id.isNotBlank() && currentUser.id == task?.requesterId) ||
                             (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(task?.requesterName, ignoreCase = true))
-                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else (task?.requesterId ?: task?.requesterName)
+                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else task?.requesterId
                     val targetRecipientName = if (isReqOwner) (task?.assignedHelperName ?: "Assigned Helper") else (task?.requesterName ?: "Requester Neighbor")
                     if (!targetRecipientId.isNullOrBlank()) {
                         navController.navigate(
@@ -791,7 +1048,7 @@ fun AppNavigation(
         }
 
         composable(Routes.ACTIVE_TASK) {
-            val task = requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS } ?: requests.firstOrNull()
+            val task = requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS || it.status == RequestStatus.PENDING_VERIFICATION }
             val isLocationSharingActive by taskViewModel.isSharingLocation.collectAsState()
             val context = LocalContext.current
 
@@ -802,7 +1059,7 @@ fun AppNavigation(
                 onChatClick = {
                     val isReqOwner = (currentUser.id.isNotBlank() && currentUser.id == task?.requesterId) ||
                             (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(task?.requesterName, ignoreCase = true))
-                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else (task?.requesterId ?: task?.requesterName)
+                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else task?.requesterId
                     val targetRecipientName = if (isReqOwner) (task?.assignedHelperName ?: "Assigned Helper") else (task?.requesterName ?: "Requester Neighbor")
                     if (!targetRecipientId.isNullOrBlank()) {
                         navController.navigate(
@@ -846,7 +1103,7 @@ fun AppNavigation(
         ) { backStackEntry ->
             val context = LocalContext.current
             val taskId = backStackEntry.arguments?.getString("taskId")
-            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId } ?: requests.firstOrNull()
+            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId }
             ConfirmTaskStartScreen(
                 task = task,
                 onBackClick = { navController.popBackStack() },
@@ -884,7 +1141,7 @@ fun AppNavigation(
             arguments = listOf(navArgument("taskId") { type = NavType.StringType })
         ) { backStackEntry ->
             val taskId = backStackEntry.arguments?.getString("taskId")
-            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId } ?: requests.firstOrNull()
+            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId }
             val isRequester = currentUser.id.isNotBlank() && currentUser.id == task?.requesterId
             if (task != null && isRequester) {
                 LaunchedEffect(task.id) {
@@ -979,7 +1236,7 @@ fun AppNavigation(
             arguments = listOf(navArgument("taskId") { type = NavType.StringType })
         ) { backStackEntry ->
             val taskId = backStackEntry.arguments?.getString("taskId")
-            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId } ?: requests.firstOrNull()
+            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId }
             val isAssignedHelper = currentUser.id.isNotBlank() && currentUser.id == task?.assignedHelperId
             if (task != null && isAssignedHelper) {
                 LaunchedEffect(task.id) {
@@ -1044,7 +1301,7 @@ fun AppNavigation(
             arguments = listOf(navArgument("taskId") { type = NavType.StringType })
         ) { backStackEntry ->
             val taskId = backStackEntry.arguments?.getString("taskId")
-            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId } ?: requests.firstOrNull()
+            val task = requestViewModel.getRequest(taskId) ?: requests.firstOrNull { it.id == taskId }
             val liveTracking by taskViewModel.liveTracking.collectAsState()
             val roadRoute by taskViewModel.roadRoute.collectAsState()
 
@@ -1065,7 +1322,7 @@ fun AppNavigation(
                 onChatClick = {
                     val isReqOwner = (currentUser.id.isNotBlank() && currentUser.id == task?.requesterId) ||
                             (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(task?.requesterName, ignoreCase = true))
-                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else (task?.requesterId ?: task?.requesterName)
+                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else task?.requesterId
                     val targetRecipientName = if (isReqOwner) (task?.assignedHelperName ?: "Assigned Helper") else (task?.requesterName ?: "Requester Neighbor")
                     if (!targetRecipientId.isNullOrBlank()) {
                         navController.navigate(
@@ -1085,7 +1342,7 @@ fun AppNavigation(
         }
 
         composable(Routes.TRACK_HELPER) {
-            val task = requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS } ?: requests.firstOrNull()
+            val task = requests.firstOrNull { it.status == RequestStatus.IN_PROGRESS }
             val taskId = task?.id
             val liveTracking by taskViewModel.liveTracking.collectAsState()
             val roadRoute by taskViewModel.roadRoute.collectAsState()
@@ -1107,7 +1364,7 @@ fun AppNavigation(
                 onChatClick = {
                     val isReqOwner = (currentUser.id.isNotBlank() && currentUser.id == task?.requesterId) ||
                             (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(task?.requesterName, ignoreCase = true))
-                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else (task?.requesterId ?: task?.requesterName)
+                    val targetRecipientId = if (isReqOwner) task?.assignedHelperId else task?.requesterId
                     val targetRecipientName = if (isReqOwner) (task?.assignedHelperName ?: "Assigned Helper") else (task?.requesterName ?: "Requester Neighbor")
                     if (!targetRecipientId.isNullOrBlank()) {
                         navController.navigate(
@@ -1128,22 +1385,20 @@ fun AppNavigation(
 
         // 17. Task History
         composable(Routes.TASK_HISTORY) {
-            val historyTasks = requests
-                .filter { it.status == RequestStatus.COMPLETED || it.status == RequestStatus.CANCELLED }
-                .map { req ->
-                    com.neighborhero.neighborhero.feature.task.HistoryTask(
-                        title = req.title,
-                        subtitle = req.description,
-                        date = req.requestedTime,
-                        rating = req.requesterRating,
-                        status = if (req.status == RequestStatus.COMPLETED) "Completed" else "Cancelled",
-                        category = if (req.status == RequestStatus.COMPLETED) "completed" else "cancelled"
-                    )
-                }
+            val historyTasks by taskViewModel.taskHistory.collectAsState()
+            val isLoadingHistory by taskViewModel.isLoadingHistory.collectAsState()
+            val historyError by taskViewModel.historyError.collectAsState()
+
+            LaunchedEffect(currentUser.id) {
+                taskViewModel.fetchTaskHistory(currentUser.id)
+            }
+
             TaskHistoryScreen(
                 tasks = historyTasks,
                 userRating = currentUser.rating,
                 completedCount = currentUser.completedTasksCount,
+                isLoading = isLoadingHistory,
+                errorMessage = historyError,
                 onBackClick = { navController.popBackStack() },
                 onNavigate = { route -> navigateTopLevel(navController, route) }
             )
@@ -1161,7 +1416,48 @@ fun AppNavigation(
                     val reqId = item.relatedRequestId
                     when (item.type) {
                         NotificationType.NEW_MESSAGE -> {
-                            navController.navigate(Routes.CHAT)
+                            val parsedSenderName = item.title
+                                .takeIf { it.startsWith("New message from ", ignoreCase = true) }
+                                ?.substring("New message from ".length)
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+
+                            when {
+                                !reqId.isNullOrBlank() && reqId.startsWith("conv_") -> {
+                                    navController.navigate(
+                                        Routes.chat(
+                                            conversationId = reqId,
+                                            recipientName = parsedSenderName
+                                        )
+                                    )
+                                }
+                                !reqId.isNullOrBlank() -> {
+                                    val targetReq = requestViewModel.getRequest(reqId) ?: requests.firstOrNull { it.id == reqId }
+                                    val isReqRequester = targetReq != null && (
+                                        (currentUser.id.isNotBlank() && currentUser.id == targetReq.requesterId) ||
+                                        (currentUser.fullName.isNotBlank() && currentUser.fullName.equals(targetReq.requesterName, ignoreCase = true))
+                                    )
+                                    val partnerId = if (isReqRequester) targetReq?.assignedHelperId else targetReq?.requesterId
+                                    val partnerName = if (isReqRequester) {
+                                        targetReq?.assignedHelperName ?: parsedSenderName
+                                    } else {
+                                        targetReq?.requesterName ?: parsedSenderName
+                                    }
+                                    if (!partnerId.isNullOrBlank()) {
+                                        navController.navigate(
+                                            Routes.chat(
+                                                recipientId = partnerId,
+                                                recipientName = partnerName
+                                            )
+                                        )
+                                    } else {
+                                        navController.navigate(Routes.CHAT)
+                                    }
+                                }
+                                else -> {
+                                    navController.navigate(Routes.CHAT)
+                                }
+                            }
                         }
                         NotificationType.TASK_UPDATE, NotificationType.REQUEST_ACCEPTED -> {
                             if (!reqId.isNullOrBlank()) {
@@ -1188,9 +1484,26 @@ fun AppNavigation(
                                 }
                             }
                         }
+                        NotificationType.SOS_EMERGENCY -> {
+                            if (!reqId.isNullOrBlank()) {
+                                navController.navigate(Routes.sosEmergencyDetails(reqId)) { launchSingleTop = true }
+                            }
+                        }
+                        NotificationType.SOS_RESPONDING -> {
+                            if (!reqId.isNullOrBlank()) {
+                                val uid = currentUser.id.ifBlank { com.neighborhero.neighborhero.data.network.SessionManager.getUserId() ?: "" }
+                                val isReq = myActiveSos?.id == reqId && myActiveSos?.requesterId == uid && uid.isNotBlank()
+                                val route = if (isReq) Routes.sosTracking(reqId) else Routes.sosEmergencyDetails(reqId)
+                                navController.navigate(route) { launchSingleTop = true }
+                            }
+                        }
                         else -> {
                             if (!reqId.isNullOrBlank()) {
-                                navController.navigate(Routes.helpRequestDetails(reqId))
+                                if (reqId.startsWith("sos_")) {
+                                    navController.navigate(Routes.sosEmergencyDetails(reqId))
+                                } else {
+                                    navController.navigate(Routes.helpRequestDetails(reqId))
+                                }
                             }
                         }
                     }
@@ -1200,6 +1513,9 @@ fun AppNavigation(
 
         // 20. Profile and Settings
         composable(Routes.PROFILE_AND_SETTINGS) {
+            LaunchedEffect(Unit) {
+                com.neighborhero.neighborhero.data.repository.RepositoryProvider.userRepository.fetchProfile()
+            }
             ProfileAndSettingsScreen(
                 user = currentUser,
                 onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
@@ -1305,6 +1621,56 @@ fun AppNavigation(
                 onChangePasswordSubmit = { currentPass, newPass, confirmPass, callback ->
                     authViewModel.changePassword(currentPass, newPass, confirmPass, callback)
                 }
+            )
+        }
+
+        // 27. Dedicated SOS Emergency Hub Screen (Requester Activation + Helper Alerts + Active Restoration)
+        composable(Routes.SOS_EMERGENCY) {
+            SosEmergencyScreen(
+                viewModel = sosViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onEmergencyActivated = { created ->
+                    navController.navigate(Routes.sosTracking(created.id)) {
+                        popUpTo(Routes.HOME)
+                        launchSingleTop = true
+                    }
+                },
+                onOpenSosDetails = { emergency ->
+                    val uid = currentUser.id.ifBlank { com.neighborhero.neighborhero.data.network.SessionManager.getUserId() ?: "" }
+                    val isAssignedActive = emergency.isOngoing && uid.isNotBlank() && emergency.respondingHelperId == uid
+                    navController.navigate(Routes.sosEmergencyDetails(emergency.id)) {
+                        if (isAssignedActive) {
+                            popUpTo(Routes.HOME)
+                        }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        // 28. SOS Emergency Details Screen (Helper view; auto-renders tracking for requester)
+        composable(
+            route = Routes.SOS_EMERGENCY_DETAILS_PARAM,
+            arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val emergencyId = backStackEntry.arguments?.getString("emergencyId") ?: ""
+            SosEmergencyDetailsScreen(
+                emergencyId = emergencyId,
+                viewModel = sosViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // 29. Requester SOS Live Tracking & Confirmation Screen
+        composable(
+            route = Routes.SOS_TRACKING_PARAM,
+            arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val emergencyId = backStackEntry.arguments?.getString("emergencyId") ?: ""
+            SOSTrackingScreen(
+                emergencyId = emergencyId,
+                viewModel = sosViewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
     }

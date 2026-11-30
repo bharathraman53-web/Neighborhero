@@ -83,6 +83,15 @@ class HelpRequestRepository(
     )
     val requests: StateFlow<List<HelpRequest>> = _requests.asStateFlow()
 
+    private val _taskHistory = MutableStateFlow<List<com.neighborhero.neighborhero.feature.task.HistoryTask>>(emptyList())
+    val taskHistory: StateFlow<List<com.neighborhero.neighborhero.feature.task.HistoryTask>> = _taskHistory.asStateFlow()
+
+    private val _isLoadingHistory = MutableStateFlow(false)
+    val isLoadingHistory: StateFlow<Boolean> = _isLoadingHistory.asStateFlow()
+
+    private val _historyError = MutableStateFlow<String?>(null)
+    val historyError: StateFlow<String?> = _historyError.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -185,6 +194,7 @@ class HelpRequestRepository(
         tempId: String? = null,
         assignedHelperId: String? = null,
         targetHelperId: String? = null,
+        targetHelperName: String? = null,
         latitude: Double? = null,
         longitude: Double? = null
     ): Result<HelpRequest> {
@@ -202,6 +212,7 @@ class HelpRequestRepository(
                 requestedTime = time.ifBlank { "Due Today, 4:00 PM" },
                 assignedHelperId = assignedHelperId,
                 targetHelperId = targetHelperId,
+                targetHelperName = targetHelperName,
                 latitude = latitude,
                 longitude = longitude
             )
@@ -240,11 +251,11 @@ class HelpRequestRepository(
         }
     }
 
-    suspend fun setTargetHelper(requestId: String, targetHelperId: String): Result<HelpRequest> {
+    suspend fun setTargetHelper(requestId: String, targetHelperId: String, targetHelperName: String? = null): Result<HelpRequest> {
         if (seedForTests) {
             val existing = getRequestById(requestId)
             if (existing != null) {
-                val updated = existing.copy(targetHelperId = targetHelperId)
+                val updated = existing.copy(targetHelperId = targetHelperId, targetHelperName = targetHelperName)
                 addRequest(updated)
                 return Result.success(updated)
             }
@@ -373,6 +384,7 @@ class HelpRequestRepository(
             status = st,
             assignedHelperId = dto.assignedHelperId,
             assignedHelperName = dto.assignedHelperName,
+            assignedHelperPhone = dto.assignedHelperPhone,
             targetHelperId = dto.targetHelperId,
             targetHelperName = dto.targetHelperName,
             requesterId = dto.requesterId,
@@ -384,5 +396,65 @@ class HelpRequestRepository(
             longitude = dto.longitude,
             photoUrl = dto.photoUrl
         )
+    }
+
+    suspend fun fetchTaskHistory(currentUserId: String? = null): Result<List<com.neighborhero.neighborhero.feature.task.HistoryTask>> {
+        if (seedForTests) {
+            val uid = currentUserId?.trim().orEmpty()
+            val mapped = _requests.value
+                .filter {
+                    (it.status == RequestStatus.COMPLETED || it.status == RequestStatus.CANCELLED) &&
+                        (uid.isBlank() || it.requesterId == uid || it.assignedHelperId == uid)
+                }
+                .map { req ->
+                    com.neighborhero.neighborhero.feature.task.HistoryTask(
+                        title = req.title,
+                        subtitle = req.description,
+                        date = req.requestedTime,
+                        rating = req.requesterRating,
+                        status = if (req.status == RequestStatus.COMPLETED) "Completed" else "Cancelled",
+                        category = if (req.status == RequestStatus.COMPLETED) "completed" else "cancelled"
+                    )
+                }
+            _taskHistory.value = mapped
+            _historyError.value = null
+            return Result.success(mapped)
+        }
+
+        _isLoadingHistory.value = true
+        _historyError.value = null
+        return try {
+            val response = apiService.getTaskHistory()
+            if (response.isSuccessful && response.body()?.success == true) {
+                val dtos = response.body()!!.data ?: emptyList()
+                val mapped = dtos.map { dto ->
+                    com.neighborhero.neighborhero.feature.task.HistoryTask(
+                        title = dto.title,
+                        subtitle = dto.subtitle,
+                        date = dto.date,
+                        rating = dto.rating,
+                        status = dto.status,
+                        category = dto.category
+                    )
+                }
+                _taskHistory.value = mapped
+                Result.success(mapped)
+            } else {
+                val msg = response.body()?.message ?: "Failed to load task history"
+                _historyError.value = msg
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            val msg = e.message ?: "Unable to load task history"
+            _historyError.value = msg
+            Result.failure(e)
+        } finally {
+            _isLoadingHistory.value = false
+        }
+    }
+
+    fun clearHistory() {
+        _taskHistory.value = emptyList()
+        _historyError.value = null
     }
 }

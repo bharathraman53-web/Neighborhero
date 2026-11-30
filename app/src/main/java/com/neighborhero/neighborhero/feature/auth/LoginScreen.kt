@@ -41,8 +41,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import com.neighborhero.neighborhero.BuildConfig
 import com.neighborhero.neighborhero.R
+import com.neighborhero.neighborhero.data.network.ApiConfig
 import com.neighborhero.neighborhero.security.BiometricAuthManager
+import com.neighborhero.neighborhero.ui.components.DebugServerConfigDialog
 import com.neighborhero.neighborhero.ui.components.BlackPillButton
 import com.neighborhero.neighborhero.ui.components.GlassCard
 import com.neighborhero.neighborhero.ui.components.GlassTextField
@@ -376,6 +379,27 @@ fun LoginScreen(
                         ),
                         color = GlassTheme.accent
                     )
+                }
+            }
+
+            if (BuildConfig.DEBUG) {
+                var showDebugServerDialog by remember { mutableStateOf(false) }
+                val activeBaseUrl by ApiConfig.baseUrlFlow.collectAsState()
+                val activeHostLabel = remember(activeBaseUrl) { ApiConfig.getCurrentHostDisplay() }
+
+                TextButton(
+                    onClick = { showDebugServerDialog = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "Debug Server: $activeHostLabel (Change)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = GlassTheme.textMuted
+                    )
+                }
+
+                if (showDebugServerDialog) {
+                    DebugServerConfigDialog(onDismiss = { showDebugServerDialog = false })
                 }
             }
         }

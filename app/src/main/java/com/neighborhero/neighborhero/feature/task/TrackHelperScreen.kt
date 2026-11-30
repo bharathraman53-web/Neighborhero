@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,9 +185,13 @@ fun TrackHelperScreen(
         }
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
     WaterScreenBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 GlassTopBar(
                     title = "Live Helper Tracking",
@@ -316,16 +321,26 @@ fun TrackHelperScreen(
                                 }
                             }
 
-                            val phoneToDial = task?.requesterPhone?.takeIf { it.isNotBlank() } ?: "5551234567"
+                            val phoneToDial = task?.assignedHelperPhone?.trim().orEmpty()
                             Surface(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
                                     .clickable {
-                                        try {
-                                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneToDial"))
-                                            context.startActivity(intent)
-                                        } catch (_: Exception) {}
+                                        if (phoneToDial.isBlank()) {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Assigned helper's phone number is unavailable.")
+                                            }
+                                        } else {
+                                            try {
+                                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneToDial"))
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar("Unable to open phone dialer.")
+                                                }
+                                            }
+                                        }
                                     },
                                 shape = CircleShape,
                                 color = GlassTheme.chipBackground,
@@ -933,7 +948,7 @@ fun TrackHelperScreen(
  * white border, home badge emblem, and a rounded text label pill.
  * Returns Triple(Drawable, anchorX, anchorY) so the pin tip aligns exactly with coordinates.
  */
-private fun createRequesterMarkerDrawable(
+internal fun createRequesterMarkerDrawable(
     context: Context,
     label: String
 ): Triple<Drawable, Float, Float> {
@@ -1036,7 +1051,7 @@ private fun createRequesterMarkerDrawable(
  * helper initial, active green live dot, and name pill.
  * Returns Triple(Drawable, anchorX, anchorY) centered on the coordinate.
  */
-private fun createHelperMarkerDrawable(
+internal fun createHelperMarkerDrawable(
     context: Context,
     helperName: String
 ): Triple<Drawable, Float, Float> {

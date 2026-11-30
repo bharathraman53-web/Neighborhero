@@ -108,6 +108,10 @@ class HelperRepository(
     }
 
     suspend fun fetchRecommendationsForRequest(requestId: String): Result<List<HelperProfile>> {
+        if (seedForTests) {
+            _recommendedHelpers.value = _helpers.value
+            return Result.success(_helpers.value)
+        }
         _isLoading.value = true
         return try {
             val response = apiService.getRecommendedHelpersForRequest(requestId)
@@ -117,9 +121,15 @@ class HelperRepository(
                 _recommendedHelpers.value = mapped
                 Result.success(mapped)
             } else {
+                if (_recommendedHelpers.value.isEmpty()) {
+                    _recommendedHelpers.value = _helpers.value
+                }
                 Result.failure(Exception(response.body()?.message ?: "Failed to fetch recommended helpers"))
             }
         } catch (e: Exception) {
+            if (_recommendedHelpers.value.isEmpty()) {
+                _recommendedHelpers.value = _helpers.value
+            }
             Result.failure(e)
         } finally {
             _isLoading.value = false

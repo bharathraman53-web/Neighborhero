@@ -27,3 +27,13 @@ ai_training/__pycache__/
 *.class
 scratch/
 
+# Firebase Service Account Credentials & Private Keys
+*firebase_credentials*.json
+*service_account*.json
+*service-account*.json
+backend/neighborhero-api/credentials/
+backend/**/credentials/*.json
+*.pem
+*.key
+
+

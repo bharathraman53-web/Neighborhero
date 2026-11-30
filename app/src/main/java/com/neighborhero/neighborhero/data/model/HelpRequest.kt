@@ -15,6 +15,7 @@ data class HelpRequest(
     val status: RequestStatus = RequestStatus.OPEN,
     val assignedHelperId: String? = null,
     val assignedHelperName: String? = null,
+    val assignedHelperPhone: String? = null,
     val targetHelperId: String? = null,
     val targetHelperName: String? = null,
     val requesterId: String? = null,

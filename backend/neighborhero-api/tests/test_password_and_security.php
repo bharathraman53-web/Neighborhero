@@ -90,15 +90,22 @@ $resForgotEmail = requestJson('POST', '/api/auth/forgot-password', [
     'email_or_phone' => $email
 ]);
 assertCondition($resForgotEmail['status'] === 200, "Valid email request returns HTTP 200");
-$otp = $resForgotEmail['body']['data']['debug_otp'] ?? '';
-assertCondition(strlen($otp) === 6 && ctype_digit($otp), "Generated 6-digit cryptographic OTP ($otp)");
+assertCondition(
+    !array_key_exists('debug_otp', $resForgotEmail['body']['data'] ?? []),
+    "Normal forgot-password response does NOT expose debug_otp"
+);
 
-// Check DB entry
+// Check DB entry created by forgot-password
 $stmt = $pdo->prepare("SELECT * FROM password_resets WHERE identifier = :ident AND is_used = 0 ORDER BY created_at DESC LIMIT 1");
 $stmt->execute([':ident' => $email]);
 $resetRow = $stmt->fetch();
 assertCondition(!empty($resetRow), "Password reset record stored in MySQL password_resets table");
-assertCondition(password_verify($otp, $resetRow['otp_hash']), "OTP is securely hashed in database with password_hash()");
+assertCondition(!empty($resetRow['otp_hash']) && str_starts_with($resetRow['otp_hash'], '$2'), "OTP is securely hashed in database with password_hash()");
+
+// Set a known 6-digit test OTP hash in the DB record so the test can exercise verify-otp without debug_otp leakage
+$otp = '482913';
+$pdo->prepare("UPDATE password_resets SET otp_hash = :hash WHERE id = :id")
+    ->execute([':hash' => password_hash($otp, PASSWORD_DEFAULT), ':id' => $resetRow['id']]);
 
 // --- 2. OTP Verification & Rate-Limiting ---
 echo "\n--- 2. OTP Verification & Rate-Limiting ---\n";

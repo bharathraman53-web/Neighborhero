@@ -6,6 +6,8 @@ import com.neighborhero.neighborhero.data.network.SessionManager
 import com.neighborhero.neighborhero.data.network.dto.*
 import com.neighborhero.neighborhero.data.repository.RepositoryProvider
 import com.neighborhero.neighborhero.data.repository.UserRepository
+import com.neighborhero.neighborhero.service.NeighborHeroFirebaseMessagingService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +49,7 @@ class AuthViewModel(
             val result = userRepository.login(emailOrPhone, pass)
             if (result.isSuccess) {
                 _isLoggedIn.value = true
+                syncFcmToken()
             } else {
                 _authError.value = result.exceptionOrNull()?.message ?: "Login failed."
             }
@@ -71,6 +74,7 @@ class AuthViewModel(
             val result = userRepository.register(fullName, email, pass, phone, neighborhood, bio, skills, role)
             if (result.isSuccess) {
                 _isLoggedIn.value = true
+                syncFcmToken()
                 onSuccess()
             } else {
                 _authError.value = result.exceptionOrNull()?.message ?: "Registration failed."
@@ -90,13 +94,30 @@ class AuthViewModel(
 
     fun logout(context: android.content.Context? = null, onComplete: ((serverRevoked: Boolean) -> Unit)? = null) {
         val keepBiometricSession = context != null && com.neighborhero.neighborhero.security.BiometricAuthManager.isBiometricSettingEnabled(context)
+        val appContext = sessionManager.getAppContext() ?: context
+        val savedToken = sessionManager.getToken()
+        val cachedFcmToken = appContext?.let { NeighborHeroFirebaseMessagingService.getCachedToken(it) }
+        val deviceName = try { android.os.Build.MODEL } catch (_: Throwable) { null }
+        if (appContext != null) {
+            NeighborHeroFirebaseMessagingService.clearRegistrationForLogout(appContext)
+        }
         sessionManager.clearSession()
         _isLoggedIn.value = false
         viewModelScope.launch {
             val serverRevoked = if (!keepBiometricSession) {
-                userRepository.logout()
+                userRepository.logout(
+                    fcmToken = cachedFcmToken,
+                    deviceName = deviceName,
+                    bearerToken = savedToken
+                )
             } else {
-                false // Preserves backend session token so biometrics can unlock it on next login
+                // Preserves backend bearer token for biometric unlock while deactivating this device's FCM token
+                userRepository.deactivateFcmToken(
+                    fcmToken = cachedFcmToken,
+                    deviceName = deviceName,
+                    bearerToken = savedToken
+                )
+                false
             }
             RepositoryProvider.clearUserSession()
             onComplete?.invoke(serverRevoked)
@@ -218,6 +239,7 @@ class AuthViewModel(
             _isLoading.value = false
             if (res.isSuccess) {
                 _isLoggedIn.value = true
+                syncFcmToken()
                 onResult(true, null)
             } else {
                 // If token is invalid/expired/revoked on backend, purge session
@@ -241,12 +263,25 @@ class AuthViewModel(
             _isLoading.value = false
             if (res.isSuccess) {
                 _isLoggedIn.value = true
+                syncFcmToken()
                 onResult(true)
             } else {
                 // If token is invalid on backend, clear session
                 sessionManager.clearSession()
                 _isLoggedIn.value = false
                 onResult(false)
+            }
+        }
+    }
+
+    private fun syncFcmToken() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                sessionManager.getAppContext()?.let { ctx ->
+                    NeighborHeroFirebaseMessagingService.syncCachedTokenWithBackend(ctx)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("AuthViewModel", "Background FCM sync safely caught: ${t.message}")
             }
         }
     }

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,10 +59,13 @@ fun ConfirmTaskStartScreen(
     val requesterName = task?.requesterName ?: "Neighbor"
     val location = task?.location ?: "Community Location"
     val distance = task?.distance ?: "Nearby"
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     WaterScreenBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 GlassTopBar(
                     title = "Confirm Start",
@@ -265,16 +269,26 @@ fun ConfirmTaskStartScreen(
                             }
 
                             val context = LocalContext.current
-                            val phoneToDial = task?.requesterPhone?.takeIf { it.isNotBlank() } ?: "5551234567"
+                            val phoneToDial = task?.requesterPhone?.trim().orEmpty()
                             Surface(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
                                     .clickable {
-                                        try {
-                                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneToDial"))
-                                            context.startActivity(intent)
-                                        } catch (_: Exception) {}
+                                        if (phoneToDial.isBlank()) {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Requester phone number is unavailable.")
+                                            }
+                                        } else {
+                                            try {
+                                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneToDial"))
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar("Unable to open phone dialer.")
+                                                }
+                                            }
+                                        }
                                     },
                                 shape = CircleShape,
                                 color = GlassTheme.chipBackground,

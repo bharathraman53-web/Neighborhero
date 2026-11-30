@@ -23,9 +23,11 @@ class HelpRequestDao(private val dbHelper: () -> SQLiteDatabase) {
         const val COL_STATUS = "status"
         const val COL_ASSIGNED_HELPER_ID = "assigned_helper_id"
         const val COL_ASSIGNED_HELPER_NAME = "assigned_helper_name"
+        const val COL_ASSIGNED_HELPER_PHONE = "assigned_helper_phone"
         const val COL_TARGET_HELPER_ID = "target_helper_id"
         const val COL_TARGET_HELPER_NAME = "target_helper_name"
         const val COL_REQUESTER_ID = "requester_id"
+        const val COL_REQUESTER_PHONE = "requester_phone"
         const val COL_LATITUDE = "latitude"
         const val COL_LONGITUDE = "longitude"
         const val COL_PHOTO_URL = "photo_url"
@@ -46,9 +48,11 @@ class HelpRequestDao(private val dbHelper: () -> SQLiteDatabase) {
                 $COL_STATUS TEXT NOT NULL,
                 $COL_ASSIGNED_HELPER_ID TEXT,
                 $COL_ASSIGNED_HELPER_NAME TEXT,
+                $COL_ASSIGNED_HELPER_PHONE TEXT,
                 $COL_TARGET_HELPER_ID TEXT,
                 $COL_TARGET_HELPER_NAME TEXT,
                 $COL_REQUESTER_ID TEXT,
+                $COL_REQUESTER_PHONE TEXT,
                 $COL_LATITUDE REAL,
                 $COL_LONGITUDE REAL,
                 $COL_PHOTO_URL TEXT
@@ -74,9 +78,11 @@ class HelpRequestDao(private val dbHelper: () -> SQLiteDatabase) {
                 put(COL_STATUS, request.status.name)
                 put(COL_ASSIGNED_HELPER_ID, request.assignedHelperId)
                 put(COL_ASSIGNED_HELPER_NAME, request.assignedHelperName)
+                put(COL_ASSIGNED_HELPER_PHONE, request.assignedHelperPhone)
                 put(COL_TARGET_HELPER_ID, request.targetHelperId)
                 put(COL_TARGET_HELPER_NAME, request.targetHelperName)
                 put(COL_REQUESTER_ID, request.requesterId)
+                put(COL_REQUESTER_PHONE, request.requesterPhone)
                 put(COL_LATITUDE, request.latitude)
                 put(COL_LONGITUDE, request.longitude)
                 put(COL_PHOTO_URL, request.photoUrl)
@@ -133,9 +139,11 @@ class HelpRequestDao(private val dbHelper: () -> SQLiteDatabase) {
                             status = status,
                             assignedHelperId = c.getString(c.getColumnIndexOrThrow(COL_ASSIGNED_HELPER_ID)),
                             assignedHelperName = c.getString(c.getColumnIndexOrThrow(COL_ASSIGNED_HELPER_NAME)),
+                            assignedHelperPhone = c.getColumnIndex(COL_ASSIGNED_HELPER_PHONE).takeIf { it >= 0 }?.let { c.getString(it) },
                             targetHelperId = c.getColumnIndex(COL_TARGET_HELPER_ID).takeIf { it >= 0 }?.let { c.getString(it) },
                             targetHelperName = c.getColumnIndex(COL_TARGET_HELPER_NAME).takeIf { it >= 0 }?.let { c.getString(it) },
                             requesterId = c.getColumnIndex(COL_REQUESTER_ID).takeIf { it >= 0 }?.let { c.getString(it) },
+                            requesterPhone = c.getColumnIndex(COL_REQUESTER_PHONE).takeIf { it >= 0 }?.let { c.getString(it) },
                             latitude = c.getColumnIndex(COL_LATITUDE).takeIf { it >= 0 }?.let { if (c.isNull(it)) null else c.getDouble(it) },
                             longitude = c.getColumnIndex(COL_LONGITUDE).takeIf { it >= 0 }?.let { if (c.isNull(it)) null else c.getDouble(it) },
                             photoUrl = c.getColumnIndex(COL_PHOTO_URL).takeIf { it >= 0 }?.let { if (c.isNull(it)) null else c.getString(it) }
@@ -176,9 +184,11 @@ class HelpRequestDao(private val dbHelper: () -> SQLiteDatabase) {
                         status = status,
                         assignedHelperId = c.getString(c.getColumnIndexOrThrow(COL_ASSIGNED_HELPER_ID)),
                         assignedHelperName = c.getString(c.getColumnIndexOrThrow(COL_ASSIGNED_HELPER_NAME)),
+                        assignedHelperPhone = c.getColumnIndex(COL_ASSIGNED_HELPER_PHONE).takeIf { it >= 0 }?.let { c.getString(it) },
                         targetHelperId = c.getColumnIndex(COL_TARGET_HELPER_ID).takeIf { it >= 0 }?.let { c.getString(it) },
                         targetHelperName = c.getColumnIndex(COL_TARGET_HELPER_NAME).takeIf { it >= 0 }?.let { c.getString(it) },
                         requesterId = c.getColumnIndex(COL_REQUESTER_ID).takeIf { it >= 0 }?.let { c.getString(it) },
+                        requesterPhone = c.getColumnIndex(COL_REQUESTER_PHONE).takeIf { it >= 0 }?.let { c.getString(it) },
                         latitude = c.getColumnIndex(COL_LATITUDE).takeIf { it >= 0 }?.let { if (c.isNull(it)) null else c.getDouble(it) },
                         longitude = c.getColumnIndex(COL_LONGITUDE).takeIf { it >= 0 }?.let { if (c.isNull(it)) null else c.getDouble(it) },
                         photoUrl = c.getColumnIndex(COL_PHOTO_URL).takeIf { it >= 0 }?.let { if (c.isNull(it)) null else c.getString(it) }

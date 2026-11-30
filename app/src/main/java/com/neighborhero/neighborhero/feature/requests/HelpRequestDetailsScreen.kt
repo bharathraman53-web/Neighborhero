@@ -4,12 +4,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,6 +47,7 @@ import com.neighborhero.neighborhero.ui.components.NetworkImage
 import com.neighborhero.neighborhero.ui.components.RequestThumbnailImage
 import com.neighborhero.neighborhero.ui.components.WaterScreenBackground
 import com.neighborhero.neighborhero.ui.components.GlassTheme
+import com.neighborhero.neighborhero.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun HelpRequestDetailsScreen(
@@ -52,9 +55,11 @@ fun HelpRequestDetailsScreen(
     currentUser: User? = null,
     onBackClick: () -> Unit,
     onAcceptClick: () -> Unit,
+    onDeclineClick: (() -> Unit)? = null,
     onChatClick: () -> Unit,
     onFindHelpersClick: ((String) -> Unit)? = null,
     isAccepting: Boolean = false,
+    isDeclining: Boolean = false,
     errorMessage: String? = null,
     successMessage: String? = null,
     onDismissError: () -> Unit = {}
@@ -105,6 +110,11 @@ fun HelpRequestDetailsScreen(
         (currentUser.id.isNotBlank() && currentUser.id == request.assignedHelperId) ||
         (!request.assignedHelperName.isNullOrBlank() && currentUser.fullName.equals(request.assignedHelperName, ignoreCase = true))
     )
+    val isTargetedHelper = currentUser != null && (
+        (currentUser.id.isNotBlank() && currentUser.id == request.targetHelperId) ||
+        (!request.targetHelperName.isNullOrBlank() && currentUser.fullName.equals(request.targetHelperName, ignoreCase = true))
+    )
+    val isDark = LocalIsDarkTheme.current
 
     WaterScreenBackground {
         Scaffold(
@@ -120,6 +130,94 @@ fun HelpRequestDetailsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Spacer(modifier = Modifier.height(2.dp))
+
+                // Targeted Direct Request Banner
+                if (!request.targetHelperId.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isDark) Color(0xFF064E3B).copy(alpha = 0.5f) else Color(0xFFD1FAE5),
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF10B981) else Color(0xFF059669)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (isDark) Color(0xFF34D399) else Color(0xFF059669),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = if (isTargetedHelper) {
+                                        "Direct Request For You"
+                                    } else {
+                                        "Direct Request for ${request.targetHelperName ?: "Selected Helper"}"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+                                )
+                                Text(
+                                    text = if (isTargetedHelper) {
+                                        "${request.requesterName} selected you directly from recommendations. You can accept or decline below."
+                                    } else {
+                                        "This request is private to ${request.targetHelperName ?: "the selected helper"}."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = GlassTheme.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Declined Status Banner
+                if (request.status == RequestStatus.DECLINED) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isDark) Color(0xFF3F1D1D) else Color(0xFFFEE2E2),
+                        border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Cancel,
+                                contentDescription = null,
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Request Declined",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color(0xFFEF4444)
+                                )
+                                Text(
+                                    text = if (isRequester) {
+                                        "${request.targetHelperName ?: "The helper"} was unable to accept your request. Tap 'Find Another Helper' below to select another AI-recommended neighbor."
+                                    } else {
+                                        "This request was declined."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = GlassTheme.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
 
                 if (isRequester) {
                     Surface(
@@ -329,8 +427,6 @@ fun HelpRequestDetailsScreen(
                                         ),
                                         color = GlassTheme.textPrimary
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(Icons.Default.Verified, contentDescription = "Verified", tint = GlassTheme.accent, modifier = Modifier.size(15.dp))
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(13.dp))
@@ -436,13 +532,28 @@ fun HelpRequestDetailsScreen(
                             buttonText = "Request Cancelled"
                             buttonAction = {}
                         }
+                        RequestStatus.DECLINED -> {
+                            buttonEnabled = true
+                            buttonText = "Find Another Helper"
+                            buttonAction = {
+                                if (onFindHelpersClick != null) {
+                                    onFindHelpersClick(request.id)
+                                }
+                            }
+                        }
                     }
                 } else {
                     when (request.status) {
                         RequestStatus.OPEN -> {
-                            buttonEnabled = !isAccepting
-                            buttonText = if (isAccepting) "Accepting Task..." else "Accept Task"
-                            buttonAction = onAcceptClick
+                            if (!request.targetHelperId.isNullOrBlank() && !isTargetedHelper) {
+                                buttonEnabled = false
+                                buttonText = "Direct Request (For another helper)"
+                                buttonAction = {}
+                            } else {
+                                buttonEnabled = !isAccepting && !isDeclining
+                                buttonText = if (isAccepting) "Accepting Task..." else "Accept Task"
+                                buttonAction = onAcceptClick
+                            }
                         }
                         RequestStatus.IN_PROGRESS -> {
                             if (isAssignedHelper) {
@@ -474,6 +585,11 @@ fun HelpRequestDetailsScreen(
                         RequestStatus.CANCELLED -> {
                             buttonEnabled = false
                             buttonText = "Request Cancelled"
+                            buttonAction = {}
+                        }
+                        RequestStatus.DECLINED -> {
+                            buttonEnabled = false
+                            buttonText = "Request Declined"
                             buttonAction = {}
                         }
                     }
@@ -563,15 +679,53 @@ fun HelpRequestDetailsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Solid Pitch-Black Primary Pill Action Button
-                BlackPillButton(
-                    text = buttonText,
-                    onClick = buttonAction,
-                    enabled = buttonEnabled,
-                    isLoading = isAccepting,
-                    isFullWidth = true,
-                    icon = if (isAccepting) null else Icons.Default.Handshake
-                )
+                // Action Buttons (Dual Accept/Decline for targeted helper, or single action button)
+                if (!isRequester && isTargetedHelper && request.status == RequestStatus.OPEN && onDeclineClick != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFFEF4444).copy(alpha = 0.12f),
+                            border = BorderStroke(1.5.dp, Color(0xFFEF4444)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .clickable(enabled = !isAccepting && !isDeclining) { onDeclineClick() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (isDeclining) "Declining..." else "Decline",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color(0xFFEF4444)
+                                )
+                            }
+                        }
+
+                        BlackPillButton(
+                            text = buttonText,
+                            onClick = buttonAction,
+                            enabled = buttonEnabled,
+                            isLoading = isAccepting,
+                            modifier = Modifier.weight(1f),
+                            icon = if (isAccepting) null else Icons.Default.Handshake
+                        )
+                    }
+                } else {
+                    BlackPillButton(
+                        text = buttonText,
+                        onClick = buttonAction,
+                        enabled = buttonEnabled,
+                        isLoading = isAccepting,
+                        isFullWidth = true,
+                        icon = if (isAccepting) null else Icons.Default.Handshake
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(28.dp))
             }
