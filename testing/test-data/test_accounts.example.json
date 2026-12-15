@@ -1,0 +1,18 @@
+{
+  "note": "Use environment variables in CI/local runs. Never commit real credentials or tokens.",
+  "requester_account": {
+    "email_env": "NEIGHBORHERO_TEST_EMAIL",
+    "password_env": "NEIGHBORHERO_TEST_PASSWORD",
+    "default_neighborhood": "Maplewood District"
+  },
+  "helper_account": {
+    "email_env": "NEIGHBORHERO_HELPER_EMAIL",
+    "password_env": "NEIGHBORHERO_HELPER_PASSWORD",
+    "skills": ["Groceries", "Repairs", "Tech Help"]
+  },
+  "secondary_account": {
+    "email_env": "NEIGHBORHERO_OTHER_EMAIL",
+    "password_env": "NEIGHBORHERO_OTHER_PASSWORD",
+    "purpose": "IDOR and cross-user isolation verification"
+  }
+}

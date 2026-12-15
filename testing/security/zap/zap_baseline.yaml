@@ -1,0 +1,42 @@
+env:
+  contexts:
+    - name: "NeighborHero-Local-Safe"
+      urls:
+        - "http://localhost:5173/"
+        - "http://localhost/neighborhero-api/public/api/health"
+      includePaths:
+        - "http://localhost:5173/.*"
+        - "http://localhost/neighborhero-api/.*"
+      excludePaths:
+        - ".*logout.*"
+        - ".*delete.*"
+        - ".*cancel.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: spider
+    parameters:
+      context: "NeighborHero-Local-Safe"
+      maxDuration: 2
+      maxDepth: 5
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/zap/wrk/reports"
+      reportFile: "zap-baseline-report.html"
+      reportTitle: "NeighborHero OWASP ZAP Baseline Report (Safe Passive Mode)"
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/wrk/reports"
+      reportFile: "zap-baseline-report.json"

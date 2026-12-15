@@ -1,0 +1,83 @@
+{
+  "health": [
+    "GET /api/health",
+    "GET /"
+  ],
+  "auth": [
+    "POST /api/auth/register",
+    "POST /api/auth/login",
+    "POST /api/auth/logout",
+    "GET /api/auth/me",
+    "PUT /api/auth/profile",
+    "POST /api/auth/profile/photo",
+    "POST /api/auth/forgot-password",
+    "POST /api/auth/verify-otp",
+    "POST /api/auth/reset-password",
+    "POST /api/auth/change-password",
+    "GET /api/users/{id}",
+    "GET /api/users/{id}/avatar"
+  ],
+  "requests": [
+    "GET /api/requests",
+    "GET /api/requests/my/posted",
+    "GET /api/requests/my/accepted",
+    "GET /api/requests/{id}",
+    "GET /api/requests/{id}/recommended-helpers",
+    "POST /api/requests",
+    "POST /api/requests/{id}/target",
+    "POST /api/requests/{id}/cancel"
+  ],
+  "helpers": [
+    "GET /api/helpers/recommendations",
+    "GET /api/helpers/leaderboard",
+    "GET /api/helpers",
+    "GET /api/helpers/{id}"
+  ],
+  "tasks": [
+    "POST /api/tasks/{id}/assign",
+    "POST /api/tasks/{id}/decline",
+    "POST /api/tasks/{id}/confirm-start",
+    "POST /api/tasks/{id}/evidence/photo",
+    "GET /api/tasks/{id}/evidence",
+    "GET /api/tasks/{id}/evidence/photo",
+    "POST /api/tasks/{id}/submit-completion",
+    "POST /api/tasks/{id}/verify-completion",
+    "POST /api/tasks/{id}/location",
+    "GET /api/tasks/{id}/location",
+    "POST /api/tasks/{id}/stop-tracking",
+    "GET /api/tasks/history"
+  ],
+  "chat": [
+    "GET /api/chat/conversations",
+    "GET /api/chat/messages",
+    "POST /api/chat/messages"
+  ],
+  "notifications": [
+    "GET /api/notifications",
+    "POST /api/notifications/read-all",
+    "POST /api/notifications/{id}/read",
+    "DELETE /api/notifications",
+    "POST /api/notifications/clear"
+  ],
+  "device_tokens": [
+    "POST /api/users/fcm-token",
+    "POST /api/users/fcm-token/deactivate"
+  ],
+  "sos": [
+    "POST /api/sos",
+    "GET /api/sos/active",
+    "GET /api/sos/my-active",
+    "GET /api/sos/{id}",
+    "POST /api/sos/{id}/respond",
+    "POST /api/sos/{id}/on-the-way",
+    "POST /api/sos/{id}/arrived",
+    "POST /api/sos/{id}/complete",
+    "POST /api/sos/{id}/confirm-completion",
+    "POST /api/sos/{id}/report-problem",
+    "POST /api/sos/{id}/resolve",
+    "POST /api/sos/{id}/cancel",
+    "POST /api/sos/{id}/location",
+    "GET /api/sos/{id}/location",
+    "POST /api/sos/{id}/stop-location"
+  ]
+}

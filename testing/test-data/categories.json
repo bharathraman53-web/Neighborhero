@@ -1,0 +1,22 @@
+{
+  "official_categories": [
+    "Groceries",
+    "Repairs",
+    "Medical",
+    "Transport",
+    "Pet Care",
+    "Tech Help",
+    "Tutoring",
+    "Moving",
+    "Yardwork",
+    "Other"
+  ],
+  "legacy_compatible_categories": [
+    "Books",
+    "Pet Help"
+  ],
+  "android_package": "com.neighborhero.neighborhero",
+  "android_main_activity": ".MainActivity",
+  "website_base_url": "http://localhost:5173",
+  "api_base_url": "http://localhost/neighborhero-api/public"
+}

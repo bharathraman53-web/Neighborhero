@@ -1,0 +1,33 @@
+env:
+  contexts:
+    - name: "NeighborHero-Local-Controlled-Active"
+      urls:
+        - "http://localhost/neighborhero-api/public/api/health"
+        - "http://localhost:5173/"
+      includePaths:
+        - "http://localhost/neighborhero-api/.*"
+        - "http://localhost:5173/.*"
+      excludePaths:
+        - ".*logout.*"
+        - ".*notifications.*clear.*"
+        - ".*sos.*"
+  parameters:
+    failOnError: true
+
+jobs:
+  - type: spider
+    parameters:
+      context: "NeighborHero-Local-Controlled-Active"
+      maxDuration: 2
+  - type: activeScan
+    parameters:
+      context: "NeighborHero-Local-Controlled-Active"
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 5
+      threadPerHost: 2
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/zap/wrk/reports"
+      reportFile: "zap-active-report.html"
+      reportTitle: "NeighborHero Controlled Active Scan Report"

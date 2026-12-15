@@ -1,0 +1,18 @@
+{
+  "smoke_1vu": {
+    "http_req_failed": "rate<0.01",
+    "http_req_duration_p95_ms": 300
+  },
+  "low_load_5_10vu": {
+    "http_req_failed": "rate<0.01",
+    "http_req_duration_p95_ms": 400
+  },
+  "moderate_load_25_50vu": {
+    "http_req_failed": "rate<0.02",
+    "http_req_duration_p95_ms": 800
+  },
+  "stress_100vu": {
+    "http_req_failed": "rate<0.05",
+    "http_req_duration_p95_ms": 1500
+  }
+}

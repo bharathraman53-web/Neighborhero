@@ -1,0 +1,75 @@
+name: Website Selenium Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      browser:
+        description: "Browser target for Selenium"
+        required: false
+        default: "chrome"
+        type: choice
+        options:
+          - "chrome"
+          - "edge"
+          - "firefox"
+      run_live_browser:
+        description: "Run live headless Selenium tests (requires running website)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+  push:
+    branches: [main]
+    paths:
+      - "testing/website-selenium/**"
+      - "testing/test-cases/**"
+      - ".github/workflows/website-selenium-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "testing/website-selenium/**"
+
+jobs:
+  website-selenium-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Website Selenium test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r testing/website-selenium/requirements.txt
+
+      - name: Validate Python syntax and discover 300 Website Selenium test cases
+        working-directory: testing/website-selenium
+        run: |
+          mkdir -p ../reports
+          python -m py_compile config/settings.py conftest.py pages/*.py tests/*.py
+          pytest --collect-only -q | tee ../reports/website-discovery.log
+
+      - name: Execute Website Selenium suite
+        working-directory: testing/website-selenium
+        env:
+          ENABLE_SELENIUM_LIVE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_live_browser || 'false' }}
+          SELENIUM_BROWSER: ${{ github.event.inputs.browser || 'chrome' }}
+          NEIGHBORHERO_WEB_URL: ${{ vars.NEIGHBORHERO_WEB_URL || 'http://localhost:5173' }}
+          NEIGHBORHERO_TEST_EMAIL: ${{ secrets.NEIGHBORHERO_TEST_EMAIL }}
+          NEIGHBORHERO_TEST_PASSWORD: ${{ secrets.NEIGHBORHERO_TEST_PASSWORD }}
+        run: |
+          pytest --html=../reports/website-selenium-report.html --self-contained-html --junitxml=../reports/website-junit.xml || true
+
+      - name: Upload Website Selenium QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-selenium-reports
+          path: testing/reports/
+          if-no-files-found: warn

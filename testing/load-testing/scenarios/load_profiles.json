@@ -1,0 +1,11 @@
+{
+  "profiles": [
+    {"name": "1-vu-smoke", "vus": 1, "duration": "30s", "auto_ci_safe": true},
+    {"name": "5-vu-low", "vus": 5, "duration": "1m", "auto_ci_safe": false},
+    {"name": "10-vu-low", "vus": 10, "duration": "2m", "auto_ci_safe": false},
+    {"name": "25-vu-moderate", "vus": 25, "duration": "2m", "auto_ci_safe": false},
+    {"name": "50-vu-high", "vus": 50, "duration": "2m", "auto_ci_safe": false},
+    {"name": "100-vu-stress", "vus": 100, "duration": "3m", "auto_ci_safe": false}
+  ],
+  "note": "Heavy profiles (>=25 VUs, spike, endurance) must be triggered manually against local test environments only."
+}

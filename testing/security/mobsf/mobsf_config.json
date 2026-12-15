@@ -1,0 +1,15 @@
+{
+  "mobsf_url": "http://127.0.0.1:8000",
+  "apk_path": "app/build/outputs/apk/debug/app-debug.apk",
+  "manifest_path": "app/src/main/AndroidManifest.xml",
+  "report_output": "testing/security/reports/mobsf_static_report.json",
+  "checks": [
+    "exported_activities",
+    "exported_services",
+    "network_security_config",
+    "backup_flags",
+    "permissions_least_privilege",
+    "debuggable_flag",
+    "hardcoded_secrets"
+  ]
+}

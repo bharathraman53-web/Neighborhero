@@ -1,0 +1,63 @@
+name: Security and Vulnerability Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      scan_mode:
+        description: "Security scan mode (active scans require manual trigger)"
+        required: true
+        default: "safe-static"
+        type: choice
+        options:
+          - "safe-static"
+          - "zap-baseline"
+          - "mobsf-static"
+          - "controlled-active"
+  push:
+    branches: [main]
+    paths:
+      - "testing/security/**"
+      - "testing/test-cases/**"
+      - ".github/workflows/security-testing.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "testing/security/**"
+
+jobs:
+  security-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Security QA dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-html pyyaml requests
+
+      - name: Validate OWASP ZAP & MobSF configs and discover 300 Security test cases
+        working-directory: testing/security/api-security
+        run: |
+          mkdir -p ../reports
+          python -c "import yaml, json; yaml.safe_load(open('../zap/zap_baseline.yaml')); yaml.safe_load(open('../zap/zap_active_policy.yaml')); json.load(open('../mobsf/mobsf_config.json')); print('Configs valid')"
+          pytest --collect-only -q | tee ../reports/security-discovery.log
+
+      - name: Run safe static Android & repo security checks
+        working-directory: testing/security/api-security
+        run: |
+          python ../mobsf/run_mobsf_scan.py
+          pytest --html=../reports/security-report.html --self-contained-html --junitxml=../reports/security-junit.xml
+
+      - name: Upload Security Testing artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-testing-reports
+          path: testing/security/reports/
+          if-no-files-found: warn

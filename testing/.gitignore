@@ -1,0 +1,21 @@
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated execution reports & failure screenshots (keep directory structure)
+reports/*.html
+reports/*.xml
+reports/*.json
+reports/*.log
+reports/screenshots/
+security/reports/*.html
+security/reports/*.json
+security/reports/*.xml
+load-testing/reports/*.json
+load-testing/reports/*.html
+
+# Local environment secrets
+.env
+*.local.json
