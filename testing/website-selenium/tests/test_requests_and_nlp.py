@@ -14,8 +14,13 @@ _CASES = [
 
 @pytest.mark.requests
 @pytest.mark.parametrize("case", _CASES, ids=[c["id"] for c in _CASES])
-def test_website_requests_categories_and_nlp(web_driver, case):
+def test_website_requests_categories_and_nlp(auth_web_driver, case):
     """Execute Selenium checks for all 10 categories, request filters, and offline NLP."""
-    page = WebDashboardRequestPages(web_driver)
-    page.open_create_request()
+    page = WebDashboardRequestPages(auth_web_driver)
+    if "Nearby" in case["scenario"] or "/requests/nearby" in case["scenario"]:
+        if "/requests/nearby" not in auth_web_driver.current_url:
+            page.open_nearby_requests()
+    else:
+        if "/requests/new" not in auth_web_driver.current_url:
+            page.open_create_request()
     assert len(page.body_text()) > 0

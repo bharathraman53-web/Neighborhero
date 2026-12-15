@@ -11,8 +11,19 @@ _CASES = [c for c in get_website_cases() if c["module"] == "Dashboard & Profile"
 
 @pytest.mark.dashboard
 @pytest.mark.parametrize("case", _CASES, ids=[c["id"] for c in _CASES])
-def test_website_dashboard_and_profile(web_driver, case):
+def test_website_dashboard_and_profile(auth_web_driver, case):
     """Execute Selenium checks for the unified Home hub, profile, skills, and settings."""
-    page = WebDashboardRequestPages(web_driver)
-    page.open_home()
+    page = WebDashboardRequestPages(auth_web_driver)
+    if "/profile/edit" in case["scenario"]:
+        page.visit("/profile/edit")
+    elif "/profile" in case["scenario"]:
+        page.visit("/profile")
+    elif "/leaderboard" in case["scenario"]:
+        page.visit("/leaderboard")
+    elif "/settings" in case["scenario"]:
+        page.visit("/settings")
+    else:
+        if "/home" not in auth_web_driver.current_url:
+            page.open_home()
+    assert not page.has_workspace_toggle()
     assert len(page.body_text()) > 0

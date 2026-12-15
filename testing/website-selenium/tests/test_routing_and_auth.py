@@ -17,9 +17,9 @@ _CASES = [
 def test_website_routing_auth_and_session(web_driver, case):
     """Execute Selenium checks for routing, auth guards, login/registration, and session persistence."""
     auth_page = WebAuthPages(web_driver)
-    if case["module"] == "Launch & Routing" and "Redirects" in case["expected"]:
+    if case["module"] == "Launch & Routing" and "Redirected to /login" in case["expected"]:
         auth_page.visit(case["test_data"])
         auth_page.wait_for_url_contains("/login")
     else:
         auth_page.visit("/login")
-        assert "NeighborHero" in web_driver.title or len(auth_page.body_text()) > 0
+        assert len(auth_page.body_text()) > 0

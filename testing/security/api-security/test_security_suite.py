@@ -108,6 +108,20 @@ def test_security_case(case):
         method, path = sc.split("Unauthenticated request to ")[1].split(" returns")[0].split(" ", 1)
         resp = requests.request(method, f"{api_base}{path}", timeout=5)
         assert resp.status_code == 401
+    elif "POST /api/auth/login" in sc and case["module"] == "SQL Injection":
+        resp = requests.post(
+            f"{api_base}/api/auth/login",
+            json={"email_or_phone": case["test_data"], "password": "InvalidPassword!99"},
+            timeout=5,
+        )
+        assert resp.status_code in (401, 422)
+        assert "SQLSTATE" not in resp.text
+    elif "Path traversal" in sc:
+        resp = requests.get(f"{api_base}/api/users/../../etc/passwd", timeout=5)
+        assert resp.status_code in (400, 401, 404)
+        assert "root:" not in resp.text
+    elif "OWASP ZAP" in sc or "MobSF" in sc or "release APK" in sc:
+        pytest.skip("Requires Docker OWASP ZAP / MobSF server or release APK")
     else:
         resp = requests.get(f"{api_base}/api/health", timeout=5)
         assert resp.status_code == 200
